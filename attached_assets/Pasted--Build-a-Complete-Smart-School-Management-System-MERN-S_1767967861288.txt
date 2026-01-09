@@ -1,0 +1,1185 @@
+# Build a Complete Smart School Management System (MERN Stack)
+
+## Overview
+Build a comprehensive, production-ready Smart School Management System using the MERN stack (MongoDB, Express.js, React.js, Node.js).
+
+**This is a demo project** - Build it to showcase all the features and functionality of a modern school management system.
+
+**Reference Website**: https://demo.smart-school.in/site/login
+- Use this website as a reference for understanding features, functionality, and workflows
+- Refer to it whenever you need clarification on how specific features should work
+- Use it to understand user flows, module organization, and feature interactions
+- Demo credentials (from the site):
+  - Admin: admin@smartschool.in / admin123
+  - Teacher: teacher@smartschool.in / teacher123
+  - Student: student@smartschool.in / student123
+  - Parent: parent@smartschool.in / parent123
+
+## Technology Stack (MERN)
+
+### Backend
+- **Node.js** - Runtime environment
+- **Express.js** - Web framework
+- **MongoDB** - Database (Mongoose ODM)
+- **JWT** - Authentication
+- **bcrypt** - Password hashing
+- **multer** - File uploads
+- **nodemailer** - Email sending
+- **twilio** - SMS sending
+- **razorpay** - Payment gateway
+- **socket.io** - Real-time notifications
+- **redis** - Caching
+- **bull** - Queue system
+- **joi** - Validation
+- **helmet** - Security headers
+- **cors** - CORS handling
+- **express-rate-limit** - Rate limiting
+- **morgan** - Logging
+- **dotenv** - Environment variables
+
+### Frontend
+- **React.js** - UI framework (v18+)
+- **React Router** - Routing
+- **Redux Toolkit** - State management
+- **Axios** - HTTP client
+- **Material-UI (MUI)** - UI components
+- **React Hook Form** - Form handling
+- **Yup** - Form validation
+- **Chart.js** - Data visualization
+- **React-Chartjs-2** - React wrapper for Chart.js
+- **React-Table** - Data tables
+- **React-Select** - Enhanced selects
+- **React-Datepicker** - Date picker
+- **SweetAlert2** - Alerts
+- **Dropzone** - File uploads
+- **React-Quill** - Rich text editor
+- **i18next** - Internationalization
+- **React-Icons** - Icons
+- **Axios** - API calls
+- **Socket.io-client** - Real-time updates
+
+### DevOps & Tools
+- **Vite** - Build tool
+- **ESLint** - Linting
+- **Prettier** - Code formatting
+- **Jest** - Testing
+- **Supertest** - API testing
+- **React Testing Library** - Component testing
+- **Git** - Version control
+
+## Design Guidelines
+
+Create a modern, clean, and professional user interface with:
+- Material-UI components for consistent design
+- Responsive layout that works on all devices
+- Intuitive navigation with role-based menus
+- Clear visual hierarchy and proper spacing
+- Loading states, error states, and empty states
+- Accessible design (WCAG 2.1 AA compliance)
+
+**Color Scheme** (Modern and professional):
+- Primary: #1976d2 (Blue)
+- Secondary: #4caf50 (Green)
+- Accent: #ff9800 (Orange)
+- Background: #f5f5f5 (Light Gray)
+- Text: #333333 (Dark Gray)
+- Success: #4caf50
+- Error: #f44336
+- Warning: #ff9800
+- Info: #2196f3
+
+**Typography**:
+- Font: Roboto (Material-UI default)
+- Headings: Bold, 500-700 weight
+- Body: Regular, 400 weight
+- Monospace: JetBrains Mono for code/numbers
+
+## Core Requirements
+
+### User Roles (6 Roles)
+1. **Admin** - Full system access, user management, settings
+2. **Teacher** - Class management, attendance, marks entry, homework
+3. **Student** - Profile, attendance, results, fees, downloads
+4. **Parent** - Monitor children's activities, pay fees, communication
+5. **Accountant** - Fee collection, expenses, financial reports
+6. **Librarian** - Book management, issue/return, library reports
+
+### Core Modules (16 Modules)
+1. **User Management & Authentication** - Multi-role auth with RBAC
+2. **Student Management** - Admission (40+ fields), profiles, documents, siblings, promotions
+3. **Academic Management** - Classes, sections, subjects, weekly timetable
+4. **Attendance Management** - Daily marking, reports, notifications to parents
+5. **Examination Management** - Exams, schedules, marks, grades, report cards
+6. **Fees Management** - Fee types, discounts, collection, payments, receipts
+7. **Library Management** - Books, members, issue/return, fines
+8. **Transport Management** - Vehicles, routes, stops, assignments
+9. **Hostel Management** - Hostels, rooms, allocations
+10. **Communication System** - Notices, messages, SMS, email notifications
+11. **Accounting System** - Expenses, income, transactions, financial reports
+12. **Report Generation** - PDF, Excel, CSV export, print functionality
+13. **Settings Module** - General, system, languages, theme, backup, permissions
+14. **Downloads Module** - Study materials, homework, resources
+15. **Homework Module** - Assignments, submissions
+16. **Multi-language Support** - 73+ languages with RTL support for Arabic
+
+### Key Features (30+)
+- Multi-role authentication with role-based access control
+- Student admission with comprehensive profile management
+- Academic session management
+- Class, section, subject management with timetable generation
+- Daily attendance marking with parent notifications
+- Examination system with report cards and grade calculation
+- Fee configuration, discounts, and collection with online payments
+- Library management with issue/return tracking
+- Transport management with route assignments
+- Hostel management with room allocation
+- Notice board with role-based targeting
+- Internal messaging system
+- SMS and email notifications
+- Expense and income tracking with financial reports
+- PDF, Excel, CSV report generation
+- Multi-language support (73+ languages)
+- RTL support for Arabic
+- Backup and restore functionality
+- Role-specific dashboards with statistics
+- Responsive design for all devices
+- File upload handling with validation
+- Data validation and sanitization
+- Search and filtering across all modules
+- Pagination for all lists
+- Audit logging
+- API endpoints for mobile app integration
+- Real-time notifications using Socket.io
+
+## Database Schema (MongoDB)
+
+### Collections (50+)
+
+**User & Auth Collections**
+- users (with roles, profile, auth tokens)
+- roles (admin, teacher, student, parent, accountant, librarian)
+- permissions (module-based permissions)
+- role_permissions (role-permission mapping)
+- refresh_tokens (JWT refresh tokens)
+- password_resets (password reset tokens)
+
+**Academic Collections**
+- academic_sessions (academic years)
+- classes (grades/standards)
+- sections (sections within classes)
+- subjects (subjects with codes)
+- class_subjects (subject assignments to classes)
+- class_timetables (weekly timetables)
+
+**Student Collections**
+- students (40+ fields: personal, academic, contact, medical, etc.)
+- student_siblings (sibling relationships)
+- student_documents (document uploads)
+- student_categories (student categories)
+- student_promotions (promotion history)
+
+**Attendance Collections**
+- attendance_types (present, absent, late, etc.)
+- attendances (daily attendance records)
+
+**Examination Collections**
+- exam_types (midterm, final, etc.)
+- exams (exam definitions)
+- exam_schedules (exam schedules with dates/times)
+- exam_grades (grade definitions)
+- exam_attendance (exam attendance records)
+- exam_marks (student marks)
+
+**Fees Collections**
+- fees_types (tuition, library, transport, etc.)
+- fees_groups (fee groups)
+- fees_masters (fee configuration)
+- fees_discounts (discount rules)
+- fees_allotments (fee allotments to students)
+- fees_transactions (payment transactions)
+- fees_fines (fine rules)
+
+**Library Collections**
+- library_categories (book categories)
+- library_books (book inventory)
+- library_members (library members)
+- library_issues (book issue/return records)
+
+**Transport Collections**
+- transport_vehicles (school vehicles)
+- transport_routes (bus routes)
+- transport_route_stops (route stops)
+- transport_students (student assignments)
+
+**Hostel Collections**
+- hostels (hostel information)
+- hostel_room_types (room types)
+- hostel_rooms (room details)
+- hostel_assignments (student assignments)
+
+**Communication Collections**
+- notices (notice board announcements)
+- messages (internal messages)
+- message_recipients (message recipients)
+- sms_logs (SMS logs)
+- email_logs (email logs)
+
+**Accounting Collections**
+- expense_categories (expense categories)
+- income_categories (income categories)
+- expenses (school expenses)
+- income (income records)
+
+**Settings Collections**
+- settings (system settings key-value)
+- languages (supported languages)
+- translations (language translations)
+- backups (backup records)
+
+**Resource Collections**
+- downloads (downloadable content)
+- homework (homework assignments)
+- study_materials (study materials)
+
+### Database Design Principles
+- Use Mongoose schemas with validation
+- Implement proper indexing for performance
+- Use references for relationships (populate)
+- Implement soft deletes where needed
+- Use timestamps (createdAt, updatedAt)
+- Implement proper data types and constraints
+
+## Project Structure
+
+```
+smart-school/
+├── backend/
+│   ├── config/
+│   │   ├── db.js
+│   │   ├── redis.js
+│   │   ├── jwt.js
+│   │   ├── multer.js
+│   │   ├── email.js
+│   │   ├── sms.js
+│   │   └── razorpay.js
+│   ├── controllers/
+│   │   ├── authController.js
+│   │   ├── admin/
+│   │   │   ├── dashboardController.js
+│   │   │   ├── studentController.js
+│   │   │   ├── teacherController.js
+│   │   │   ├── classController.js
+│   │   │   ├── sectionController.js
+│   │   │   ├── subjectController.js
+│   │   │   ├── academicSessionController.js
+│   │   │   ├── attendanceController.js
+│   │   │   ├── examController.js
+│   │   │   ├── feesController.js
+│   │   │   ├── libraryController.js
+│   │   │   ├── transportController.js
+│   │   │   ├── hostelController.js
+│   │   │   ├── noticeController.js
+│   │   │   ├── messageController.js
+│   │   │   ├── expenseController.js
+│   │   │   ├── incomeController.js
+│   │   │   ├── reportController.js
+│   │   │   ├── settingController.js
+│   │   │   ├── downloadController.js
+│   │   │   ├── homeworkController.js
+│   │   │   └── studyMaterialController.js
+│   │   ├── teacher/
+│   │   │   ├── dashboardController.js
+│   │   │   ├── attendanceController.js
+│   │   │   ├── examController.js
+│   │   │   ├── homeworkController.js
+│   │   │   └── messageController.js
+│   │   ├── student/
+│   │   │   ├── dashboardController.js
+│   │   │   ├── profileController.js
+│   │   │   ├── attendanceController.js
+│   │   │   ├── examController.js
+│   │   │   ├── feesController.js
+│   │   │   └── downloadController.js
+│   │   ├── parent/
+│   │   │   ├── dashboardController.js
+│   │   │   ├── childrenController.js
+│   │   │   ├── attendanceController.js
+│   │   │   ├── examController.js
+│   │   │   ├── feesController.js
+│   │   │   └── messageController.js
+│   │   ├── accountant/
+│   │   │   ├── dashboardController.js
+│   │   │   ├── feesController.js
+│   │   │   ├── expenseController.js
+│   │   │   ├── incomeController.js
+│   │   │   └── reportController.js
+│   │   └── librarian/
+│   │       ├── dashboardController.js
+│   │       ├── bookController.js
+│   │       ├── memberController.js
+│   │       └── issueController.js
+│   ├── middleware/
+│   │   ├── authMiddleware.js
+│   │   ├── roleMiddleware.js
+│   │   ├── permissionMiddleware.js
+│   │   ├── moduleAccessMiddleware.js
+│   │   ├── academicSessionMiddleware.js
+│   │   ├── schoolContextMiddleware.js
+│   │   ├── localeMiddleware.js
+│   │   ├── timezoneMiddleware.js
+│   │   ├── forcePasswordChangeMiddleware.js
+│   │   ├── twoFactorMiddleware.js
+│   │   ├── apiThrottleMiddleware.js
+│   │   ├── auditLogMiddleware.js
+│   │   ├── fileAccessMiddleware.js
+│   │   ├── parentChildAccessMiddleware.js
+│   │   ├── teacherClassAccessMiddleware.js
+│   │   ├── errorHandler.js
+│   │   ├── validationHandler.js
+│   │   └── rateLimiter.js
+│   ├── models/
+│   │   ├── User.js
+│   │   ├── Role.js
+│   │   ├── Permission.js
+│   │   ├── AcademicSession.js
+│   │   ├── Class.js
+│   │   ├── Section.js
+│   │   ├── Subject.js
+│   │   ├── Student.js
+│   │   ├── StudentSibling.js
+│   │   ├── StudentDocument.js
+│   │   ├── StudentCategory.js
+│   │   ├── StudentPromotion.js
+│   │   ├── Attendance.js
+│   │   ├── AttendanceType.js
+│   │   ├── Exam.js
+│   │   ├── ExamType.js
+│   │   ├── ExamSchedule.js
+│   │   ├── ExamGrade.js
+│   │   ├── ExamAttendance.js
+│   │   ├── ExamMark.js
+│   │   ├── FeesType.js
+│   │   ├── FeesGroup.js
+│   │   ├── FeesMaster.js
+│   │   ├── FeesDiscount.js
+│   │   ├── FeesAllotment.js
+│   │   ├── FeesTransaction.js
+│   │   ├── FeesFine.js
+│   │   ├── LibraryCategory.js
+│   │   ├── LibraryBook.js
+│   │   ├── LibraryMember.js
+│   │   ├── LibraryIssue.js
+│   │   ├── TransportVehicle.js
+│   │   ├── TransportRoute.js
+│   │   ├── TransportRouteStop.js
+│   │   ├── TransportStudent.js
+│   │   ├── Hostel.js
+│   │   ├── HostelRoomType.js
+│   │   ├── HostelRoom.js
+│   │   ├── HostelAssignment.js
+│   │   ├── Notice.js
+│   │   ├── Message.js
+│   │   ├── MessageRecipient.js
+│   │   ├── SmsLog.js
+│   │   ├── EmailLog.js
+│   │   ├── ExpenseCategory.js
+│   │   ├── IncomeCategory.js
+│   │   ├── Expense.js
+│   │   ├── Income.js
+│   │   ├── Setting.js
+│   │   ├── Language.js
+│   │   ├── Translation.js
+│   │   ├── Backup.js
+│   │   ├── Download.js
+│   │   ├── Homework.js
+│   │   └── StudyMaterial.js
+│   ├── routes/
+│   │   ├── index.js
+│   │   ├── authRoutes.js
+│   │   ├── adminRoutes.js
+│   │   ├── teacherRoutes.js
+│   │   ├── studentRoutes.js
+│   │   ├── parentRoutes.js
+│   │   ├── accountantRoutes.js
+│   │   ├── librarianRoutes.js
+│   │   └── apiRoutes.js
+│   ├── services/
+│   │   ├── authService.js
+│   │   ├── studentService.js
+│   │   ├── teacherService.js
+│   │   ├── academicService.js
+│   │   ├── attendanceService.js
+│   │   ├── examService.js
+│   │   ├── feesService.js
+│   │   ├── paymentService.js
+│   │   ├── libraryService.js
+│   │   ├── transportService.js
+│   │   ├── hostelService.js
+│   │   ├── communicationService.js
+│   │   ├── notificationService.js
+│   │   ├── reportService.js
+│   │   ├── exportService.js
+│   │   ├── backupService.js
+│   │   ├── smsService.js
+│   │   └── emailService.js
+│   ├── utils/
+│   │   ├── validators.js
+│   │   ├── helpers.js
+│   │   ├── constants.js
+│   │   ├── errorHandler.js
+│   │   └── logger.js
+│   ├── validators/
+│   │   ├── authValidators.js
+│   │   ├── studentValidators.js
+│   │   ├── teacherValidators.js
+│   │   ├── academicValidators.js
+│   │   ├── attendanceValidators.js
+│   │   ├── examValidators.js
+│   │   ├── feesValidators.js
+│   │   ├── libraryValidators.js
+│   │   ├── transportValidators.js
+│   │   ├── hostelValidators.js
+│   │   ├── communicationValidators.js
+│   │   ├── accountingValidators.js
+│   │   └── settingValidators.js
+│   ├── seeds/
+│   │   ├── roleSeed.js
+│   │   ├── permissionSeed.js
+│   │   ├── adminUserSeed.js
+│   │   ├── academicSessionSeed.js
+│   │   ├── classSeed.js
+│   │   ├── sectionSeed.js
+│   │   ├── subjectSeed.js
+│   │   ├── attendanceTypeSeed.js
+│   │   ├── examGradeSeed.js
+│   │   ├── feeTypeSeed.js
+│   │   ├── languageSeed.js
+│   │   └── settingsSeed.js
+│   ├── tests/
+│   │   ├── unit/
+│   │   ├── integration/
+│   │   └── e2e/
+│   ├── uploads/
+│   ├── exports/
+│   ├── .env
+│   ├── .env.example
+│   ├── server.js
+│   └── package.json
+├── frontend/
+│   ├── public/
+│   │   ├── index.html
+│   │   ├── favicon.ico
+│   │   └── assets/
+│   ├── src/
+│   │   ├── assets/
+│   │   │   ├── images/
+│   │   │   ├── icons/
+│   │   │   └── styles/
+│   │   ├── components/
+│   │   │   ├── common/
+│   │   │   │   ├── Layout/
+│   │   │   │   │   ├── Sidebar.jsx
+│   │   │   │   │   ├── Header.jsx
+│   │   │   │   │   ├── Footer.jsx
+│   │   │   │   │   └── Layout.jsx
+│   │   │   │   ├── Auth/
+│   │   │   │   │   ├── Login.jsx
+│   │   │   │   │   ├── Register.jsx
+│   │   │   │   │   └── ForgotPassword.jsx
+│   │   │   │   ├── UI/
+│   │   │   │   │   ├── Button.jsx
+│   │   │   │   │   ├── Input.jsx
+│   │   │   │   │   ├── Select.jsx
+│   │   │   │   │   ├── Card.jsx
+│   │   │   │   │   ├── Table.jsx
+│   │   │   │   │   ├── Modal.jsx
+│   │   │   │   │   ├── Alert.jsx
+│   │   │   │   │   ├── Loading.jsx
+│   │   │   │   │   ├── ConfirmDialog.jsx
+│   │   │   │   │   └── Toast.jsx
+│   │   │   │   └── Charts/
+│   │   │   │       ├── LineChart.jsx
+│   │   │   │       ├── BarChart.jsx
+│   │   │   │       ├── PieChart.jsx
+│   │   │   │       └── DoughnutChart.jsx
+│   │   │   ├── admin/
+│   │   │   │   ├── Dashboard/
+│   │   │   │   │   ├── StatCard.jsx
+│   │   │   │   │   ├── RecentActivity.jsx
+│   │   │   │   │   └── Dashboard.jsx
+│   │   │   │   ├── Students/
+│   │   │   │   │   ├── StudentList.jsx
+│   │   │   │   │   ├── StudentForm.jsx
+│   │   │   │   │   ├── StudentProfile.jsx
+│   │   │   │   │   └── StudentDocuments.jsx
+│   │   │   │   ├── Teachers/
+│   │   │   │   │   ├── TeacherList.jsx
+│   │   │   │   │   ├── TeacherForm.jsx
+│   │   │   │   │   └── TeacherProfile.jsx
+│   │   │   │   ├── Academic/
+│   │   │   │   │   ├── Sessions/
+│   │   │   │   │   ├── Classes/
+│   │   │   │   │   ├── Sections/
+│   │   │   │   │   ├── Subjects/
+│   │   │   │   │   └── Timetable/
+│   │   │   │   ├── Attendance/
+│   │   │   │   │   ├── AttendanceMarking.jsx
+│   │   │   │   │   ├── AttendanceReport.jsx
+│   │   │   │   │   └── AttendanceCalendar.jsx
+│   │   │   │   ├── Examinations/
+│   │   │   │   │   ├── Exams/
+│   │   │   │   │   ├── Schedules/
+│   │   │   │   │   ├── Marks/
+│   │   │   │   │   ├── Grades/
+│   │   │   │   │   └── ReportCards/
+│   │   │   │   ├── Fees/
+│   │   │   │   │   ├── FeeTypes/
+│   │   │   │   │   ├── FeeGroups/
+│   │   │   │   │   ├── FeeMasters/
+│   │   │   │   │   ├── Discounts/
+│   │   │   │   │   ├── Allotments/
+│   │   │   │   │   ├── Collection/
+│   │   │   │   │   ├── Invoices/
+│   │   │   │   │   └── Reports/
+│   │   │   │   ├── Library/
+│   │   │   │   │   ├── Books/
+│   │   │   │   │   ├── Members/
+│   │   │   │   │   ├── Issues/
+│   │   │   │   │   └── Returns/
+│   │   │   │   ├── Transport/
+│   │   │   │   │   ├── Vehicles/
+│   │   │   │   │   ├── Routes/
+│   │   │   │   │   ├── Stops/
+│   │   │   │   │   └── Assignments/
+│   │   │   │   ├── Hostel/
+│   │   │   │   │   ├── Hostels/
+│   │   │   │   │   ├── Rooms/
+│   │   │   │   │   └── Assignments/
+│   │   │   │   ├── Communication/
+│   │   │   │   │   ├── Notices/
+│   │   │   │   │   ├── Messages/
+│   │   │   │   │   ├── SMS/
+│   │   │   │   │   └── Email/
+│   │   │   │   ├── Accounting/
+│   │   │   │   │   ├── Expenses/
+│   │   │   │   │   ├── Income/
+│   │   │   │   │   └── Reports/
+│   │   │   │   ├── Reports/
+│   │   │   │   │   ├── Students/
+│   │   │   │   │   ├── Attendance/
+│   │   │   │   │   ├── Exams/
+│   │   │   │   │   ├── Fees/
+│   │   │   │   │   ├── Library/
+│   │   │   │   │   ├── Transport/
+│   │   │   │   │   ├── Hostel/
+│   │   │   │   │   ├── Accounting/
+│   │   │   │   │   └── Custom/
+│   │   │   │   ├── Settings/
+│   │   │   │   │   ├── General/
+│   │   │   │   │   ├── System/
+│   │   │   │   │   ├── Languages/
+│   │   │   │   │   ├── Theme/
+│   │   │   │   │   ├── Backup/
+│   │   │   │   │   ├── Permissions/
+│   │   │   │   │   ├── Users/
+│   │   │   │   │   └── Profile/
+│   │   │   │   ├── Downloads/
+│   │   │   │   │   ├── DownloadList.jsx
+│   │   │   │   │   └── DownloadForm.jsx
+│   │   │   │   ├── Homework/
+│   │   │   │   │   ├── HomeworkList.jsx
+│   │   │   │   │   └── HomeworkForm.jsx
+│   │   │   │   └── StudyMaterials/
+│   │   │   │       ├── MaterialList.jsx
+│   │   │   │       └── MaterialForm.jsx
+│   │   │   ├── teacher/
+│   │   │   │   ├── Dashboard/
+│   │   │   │   ├── Attendance/
+│   │   │   │   ├── Exams/
+│   │   │   │   ├── Homework/
+│   │   │   │   └── Messages/
+│   │   │   ├── student/
+│   │   │   │   ├── Dashboard/
+│   │   │   │   ├── Profile/
+│   │   │   │   ├── Attendance/
+│   │   │   │   ├── Exams/
+│   │   │   │   ├── Fees/
+│   │   │   │   ├── Downloads/
+│   │   │   │   └── Library/
+│   │   │   ├── parent/
+│   │   │   │   ├── Dashboard/
+│   │   │   │   ├── Children/
+│   │   │   │   ├── Attendance/
+│   │   │   │   ├── Exams/
+│   │   │   │   ├── Fees/
+│   │   │   │   └── Messages/
+│   │   │   ├── accountant/
+│   │   │   │   ├── Dashboard/
+│   │   │   │   ├── Fees/
+│   │   │   │   ├── Expenses/
+│   │   │   │   ├── Income/
+│   │   │   │   └── Reports/
+│   │   │   └── librarian/
+│   │   │       ├── Dashboard/
+│   │   │       ├── Books/
+│   │   │       ├── Members/
+│   │   │       ├── Issues/
+│   │   │       └── Returns/
+│   │   ├── context/
+│   │   │   ├── AuthContext.jsx
+│   │   │   ├── ThemeContext.jsx
+│   │   │   └── NotificationContext.jsx
+│   │   ├── hooks/
+│   │   │   ├── useAuth.js
+│   │   │   ├── useTheme.js
+│   │   │   ├── useNotification.js
+│   │   │   └── usePermission.js
+│   │   ├── pages/
+│   │   │   ├── Login.jsx
+│   │   │   ├── Register.jsx
+│   │   │   ├── ForgotPassword.jsx
+│   │   │   ├── ResetPassword.jsx
+│   │   │   ├── Dashboard.jsx
+│   │   │   └── NotFound.jsx
+│   │   ├── redux/
+│   │   │   ├── store.js
+│   │   │   ├── slices/
+│   │   │   │   ├── authSlice.js
+│   │   │   │   ├── userSlice.js
+│   │   │   │   ├── themeSlice.js
+│   │   │   │   ├── notificationSlice.js
+│   │   │   │   └── apiSlice.js
+│   │   │   └── reducers/
+│   │   ├── services/
+│   │   │   ├── api.js
+│   │   │   ├── authService.js
+│   │   │   ├── studentService.js
+│   │   │   ├── teacherService.js
+│   │   │   ├── academicService.js
+│   │   │   ├── attendanceService.js
+│   │   │   ├── examService.js
+│   │   │   ├── feesService.js
+│   │   │   ├── libraryService.js
+│   │   │   ├── transportService.js
+│   │   │   ├── hostelService.js
+│   │   │   ├── communicationService.js
+│   │   │   ├── accountingService.js
+│   │   │   ├── reportService.js
+│   │   │   ├── settingService.js
+│   │   │   └── downloadService.js
+│   │   ├── utils/
+│   │   │   ├── helpers.js
+│   │   │   ├── constants.js
+│   │   │   ├── validators.js
+│   │   │   └── formatters.js
+│   │   ├── i18n/
+│   │   │   ├── index.js
+│   │   │   ├── en.json
+│   │   │   ├── ar.json
+│   │   │   └── other languages...
+│   │   ├── App.jsx
+│   │   ├── main.jsx
+│   │   └── index.css
+│   ├── .env
+│   ├── .env.example
+│   ├── package.json
+│   ├── vite.config.js
+│   └── index.html
+├── .gitignore
+├── README.md
+└── docker-compose.yml
+```
+
+## Implementation Phases
+
+### Phase 1: Project Setup & Configuration
+
+**Backend Setup**
+1. Initialize Node.js project
+2. Install all required dependencies
+3. Set up project structure
+4. Configure environment variables
+5. Set up MongoDB connection
+6. Configure Express server
+7. Set up middleware (CORS, helmet, morgan, etc.)
+8. Configure file upload with multer
+9. Configure Redis for caching
+10. Set up Socket.io for real-time notifications
+
+**Frontend Setup**
+1. Initialize React project with Vite
+2. Install all required dependencies
+3. Set up project structure
+4. Configure Material-UI theme
+5. Set up Redux store
+6. Configure React Router
+7. Set up i18next for internationalization
+8. Configure Axios for API calls
+9. Set up Socket.io client
+10. Configure environment variables
+
+### Phase 2: Database & Models
+
+**Create Mongoose Models**
+1. User model with authentication fields
+2. Role and Permission models
+3. Academic models (Session, Class, Section, Subject)
+4. Student models (Student, Sibling, Document, Category, Promotion)
+5. Attendance models
+6. Examination models
+7. Fees models
+8. Library models
+9. Transport models
+10. Hostel models
+11. Communication models
+12. Accounting models
+13. Settings models
+14. Resource models
+
+**Create Seed Data**
+1. Seed roles (6 roles)
+2. Seed permissions (all module permissions)
+3. Seed admin user
+4. Seed academic sessions
+5. Seed classes and sections
+6. Seed subjects
+7. Seed attendance types
+8. Seed exam grades
+9. Seed fee types
+10. Seed languages (73+ languages)
+11. Seed default settings
+
+### Phase 3: Authentication & Authorization
+
+**Backend Implementation**
+1. Create authentication controllers (register, login, logout, refresh token, forgot password, reset password)
+2. Create JWT middleware
+3. Create role middleware
+4. Create permission middleware
+5. Create other security middleware (rate limiting, audit logging, etc.)
+6. Implement password hashing with bcrypt
+7. Implement email verification
+8. Implement password reset flow
+
+**Frontend Implementation**
+1. Create login page (match demo design)
+2. Create registration page
+3. Create forgot password page
+4. Create reset password page
+5. Create AuthContext for state management
+6. Create auth slice in Redux
+7. Create protected route component
+8. Create role-based route components
+9. Implement auto-refresh token logic
+10. Create authentication hooks
+
+### Phase 4: Core API Endpoints
+
+**Create RESTful API endpoints for all modules:**
+
+**Authentication APIs**
+- POST /api/auth/register
+- POST /api/auth/login
+- POST /api/auth/logout
+- POST /api/auth/refresh-token
+- POST /api/auth/forgot-password
+- POST /api/auth/reset-password
+- GET /api/auth/me
+
+**Admin APIs**
+- Dashboard statistics
+- Student CRUD operations
+- Teacher CRUD operations
+- Academic management APIs
+- Attendance APIs
+- Examination APIs
+- Fees APIs
+- Library APIs
+- Transport APIs
+- Hostel APIs
+- Communication APIs
+- Accounting APIs
+- Report generation APIs
+- Settings APIs
+- Download APIs
+- Homework APIs
+- Study material APIs
+
+**Role-specific APIs**
+- Teacher APIs (dashboard, attendance, exams, homework)
+- Student APIs (dashboard, profile, attendance, exams, fees, downloads)
+- Parent APIs (dashboard, children, attendance, exams, fees, messages)
+- Accountant APIs (dashboard, fees, expenses, income, reports)
+- Librarian APIs (dashboard, books, members, issues, returns)
+
+### Phase 5: Frontend Components & Pages
+
+**Common Components**
+1. Layout components (Sidebar, Header, Footer, Layout)
+2. UI components (Button, Input, Select, Card, Table, Modal, Alert, Loading, ConfirmDialog, Toast)
+3. Chart components (LineChart, BarChart, PieChart, DoughnutChart)
+4. Form components (with validation)
+5. Table components (with pagination, sorting, filtering)
+
+**Auth Pages**
+1. Login page (match demo: https://demo.smart-school.in/site/login)
+2. Registration page
+3. Forgot password page
+4. Reset password page
+
+**Admin Pages**
+1. Dashboard with statistics and charts
+2. Student management pages
+3. Teacher management pages
+4. Academic management pages
+5. Attendance management pages
+6. Examination management pages
+7. Fees management pages
+8. Library management pages
+9. Transport management pages
+10. Hostel management pages
+11. Communication pages
+12. Accounting pages
+13. Report generation pages
+14. Settings pages
+15. Download pages
+16. Homework pages
+17. Study material pages
+
+**Role-specific Pages**
+1. Teacher pages (dashboard, attendance, exams, homework, messages)
+2. Student pages (dashboard, profile, attendance, exams, fees, downloads, library)
+3. Parent pages (dashboard, children, attendance, exams, fees, messages)
+4. Accountant pages (dashboard, fees, expenses, income, reports)
+5. Librarian pages (dashboard, books, members, issues, returns)
+
+### Phase 6: Module Implementation
+
+Implement each module with full functionality:
+
+**Student Management**
+- Student admission form (40+ fields)
+- Student list with search, filters, pagination
+- Student profile view
+- Student document management
+- Sibling management
+- Student promotion system
+- Student reports
+
+**Academic Management**
+- Academic session management
+- Class management
+- Section management
+- Subject management
+- Class-subject assignment
+- Weekly timetable generation and management
+
+**Attendance Management**
+- Daily attendance marking by class
+- Attendance calendar view
+- Attendance reports (monthly, class-wise)
+- Parent notifications for absent students
+- Attendance statistics
+
+**Examination Management**
+- Exam type management
+- Exam creation and scheduling
+- Marks entry interface
+- Grade management with automatic calculation
+- Report card generation
+- Exam statistics and analysis
+
+**Fees Management**
+- Fee type management
+- Fee group management
+- Fee configuration
+- Discount management (sibling, staff child, etc.)
+- Fee allotment to students
+- Fee collection interface
+- Online payment integration (Razorpay)
+- Fee invoices and receipts
+- Fee reports and analytics
+
+**Library Management**
+- Book management (add, edit, delete)
+- Member management (students, teachers)
+- Book issue/return system
+- Fine calculation
+- Library reports
+
+**Transport Management**
+- Vehicle management
+- Route management
+- Stop management
+- Student transport assignment
+- Transport reports
+
+**Hostel Management**
+- Hostel management
+- Room type management
+- Room management
+- Student hostel allocation
+- Hostel reports
+
+**Communication System**
+- Notice board with role-based targeting
+- Internal messaging system
+- SMS notifications (Twilio/other provider)
+- Email notifications
+- Communication logs
+
+**Accounting System**
+- Expense management
+- Income management
+- Transaction tracking
+- Financial reports
+- Balance sheet
+- Profit/loss statement
+
+**Report Generation**
+- PDF report generation (student reports, attendance, exams, fees, library, transport, hostel, accounting)
+- Excel export functionality
+- CSV export functionality
+- Print-friendly layouts
+- Custom report builder
+
+**Settings Module**
+- General settings (school name, logo, address, contact)
+- System settings (configuration)
+- Language management (73+ languages)
+- Theme customization
+- Backup and restore
+- Permission management
+- User management
+- Profile settings
+
+**Downloads & Resources**
+- Downloadable content management
+- Homework assignment and submission
+- Study material uploads
+
+### Phase 7: Real-time Features
+
+**Implement Socket.io for real-time updates:**
+1. Real-time notifications
+2. Live attendance updates
+3. Live fee payment updates
+4. Live message updates
+5. Live notice updates
+6. Live dashboard statistics
+
+### Phase 8: File Uploads & Exports
+
+**File Uploads**
+1. Configure multer for file uploads
+2. Implement file validation (type, size)
+3. Create file upload components
+4. Implement file storage (local/cloud)
+5. Create file download endpoints
+6. Implement file access controls
+
+**Exports**
+1. Implement PDF generation (using jsPDF or similar)
+2. Implement Excel export (using xlsx or similar)
+3. Implement CSV export
+4. Create export components
+5. Implement print functionality
+
+### Phase 9: Payment Gateway Integration
+
+**Razorpay Integration**
+1. Install Razorpay SDK
+2. Configure Razorpay credentials
+3. Create payment service
+4. Implement payment flow
+5. Handle payment success/failure
+6. Implement webhook handling
+7. Create payment UI components
+8. Generate invoices and receipts
+
+### Phase 10: Multi-language Support
+
+**i18next Implementation**
+1. Configure i18next
+2. Create translation files for 73+ languages
+3. Implement RTL support for Arabic
+4. Create language switcher component
+5. Implement language persistence
+6. Translate all UI elements
+7. Translate validation messages
+8. Translate notifications
+
+### Phase 11: Testing
+
+**Backend Testing**
+1. Unit tests for models and services
+2. Integration tests for API endpoints
+3. End-to-end tests for critical workflows
+4. Performance tests
+
+**Frontend Testing**
+1. Unit tests for components
+2. Integration tests for pages
+3. End-to-end tests for user flows
+4. Snapshot tests
+
+### Phase 12: Security & Performance
+
+**Security**
+1. Implement rate limiting
+2. Add input validation and sanitization
+3. Implement CSRF protection
+4. Add XSS protection
+5. Implement secure file uploads
+6. Add security headers (helmet)
+7. Implement audit logging
+8. Add 2FA support (optional)
+
+**Performance**
+1. Implement caching with Redis
+2. Optimize database queries
+3. Add pagination to all lists
+4. Implement lazy loading
+5. Optimize images and assets
+6. Implement code splitting
+7. Add service worker for PWA (optional)
+
+### Phase 13: Deployment
+
+**Production Setup**
+1. Set up production database (MongoDB Atlas)
+2. Set up Redis (Redis Cloud or self-hosted)
+3. Configure production environment variables
+4. Set up SSL certificates
+5. Configure CORS for production
+6. Set up monitoring and logging
+7. Implement automated backups
+8. Set up CI/CD pipeline
+
+## Design Requirements
+
+**Login Page**
+- Clean, modern design with school branding
+- Email and password fields with validation
+- Remember me checkbox
+- Forgot password link
+- Login button with loading state
+- Responsive design
+- Error handling and user feedback
+
+**Dashboard**
+- Statistics cards with icons and trends
+- Charts for data visualization (enrollment, attendance, fees, exam performance)
+- Recent activities list
+- Quick action buttons
+- Notification bell with badge
+- User profile dropdown
+- Sidebar navigation (collapsible, role-based)
+- Top bar with search and user info
+- Footer with copyright and links
+
+**General Design Principles**
+- Use Material-UI components for consistency
+- Clean typography with proper hierarchy
+- Proper spacing and padding
+- Hover effects and smooth transitions
+- Loading states for async operations
+- Error states with helpful messages
+- Empty states with guidance
+- Responsive design for all screen sizes (mobile, tablet, desktop)
+- Accessible design (keyboard navigation, screen reader support)
+- Dark mode support (optional)
+
+## API Documentation
+
+Create comprehensive API documentation using Swagger/OpenAPI:
+- All endpoints documented
+- Request/response examples
+- Authentication requirements
+- Error responses
+- Rate limiting information
+
+## Success Criteria
+
+### Functional Requirements
+- ✅ All 30+ features implemented
+- ✅ All 6 user roles functional
+- ✅ Multi-language support working (73+ languages)
+- ✅ RTL support implemented
+- ✅ Payment gateways integrated (Razorpay)
+- ✅ SMS/Email notifications working
+- ✅ Report generation functional (PDF, Excel, CSV)
+- ✅ Real-time notifications working
+- ✅ File uploads functional
+- ✅ Modern, professional user interface
+- ✅ All features working as demonstrated at https://demo.smart-school.in/site/login
+
+### Non-Functional Requirements
+- ✅ Page load time < 2 seconds
+- ✅ 99.9% uptime
+- ✅ Responsive on all devices
+- ✅ Accessible (WCAG 2.1 AA)
+- ✅ Secure (no critical vulnerabilities)
+- ✅ Scalable (supports 10,000+ users)
+- ✅ Real-time updates working
+
+### Quality Requirements
+- ✅ 80%+ test coverage
+- ✅ Zero critical bugs
+- ✅ Clean code structure
+- ✅ Comprehensive documentation
+- ✅ User-friendly interface
+
+## Deliverables
+
+1. Complete MERN stack application
+2. MongoDB database with all collections
+3. All Mongoose models with relationships
+4. All Express controllers and routes
+5. All middleware for authentication and authorization
+6. All React components and pages
+7. Redux store with all slices
+8. All API services
+9. Real-time notification system with Socket.io
+10. File upload functionality
+11. Export functionality (PDF, Excel, CSV)
+12. Payment gateway integration (Razorpay)
+13. Multi-language support (73+ languages)
+14. RTL support for Arabic
+15. Complete API documentation
+16. User manuals for all 6 roles
+17. Test suite with 80%+ coverage
+18. Deployment configuration
+
+## Additional Features to Consider
+
+- Mobile app (React Native)
+- Parent portal with real-time notifications
+- Teacher mobile app for attendance and marks entry
+- Integration with biometric attendance systems
+- Integration with payment gateways beyond Razorpay (PayPal, Stripe)
+- AI-powered analytics for student performance
+- Video conferencing integration for online classes
+- Learning management system (LMS) features
+- Alumni management
+- Inventory management
+- Staff management with payroll
+- Event management
+- Calendar integration
+- WhatsApp notifications
+- Push notifications for mobile app
+- Multi-school support (SaaS)
+- White-label solution
+- Custom branding per school
+- PWA (Progressive Web App) support
+- Offline functionality
+- Voice search
+- Dark mode
+
+## Final Notes
+
+**This is a demo project** - Build it to showcase all the features and functionality of a modern school management system. Use the reference website (https://demo.smart-school.in/site/login) to understand feature implementations and user flows whenever needed.
+
+Use modern MERN stack best practices, implement proper error handling, ensure the application is secure, performant, and user-friendly. Focus on creating a production-ready demo that can be used as a reference or starting point for a real-world school management system.
+
+**Ready to build!** 🚀
