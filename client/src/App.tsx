@@ -1,28 +1,282 @@
-import { Switch, Route } from "wouter";
+import { Switch, Route, Redirect, useLocation } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { AuthProvider, useAuth } from "@/contexts/AuthContext";
+import { ThemeProvider } from "@/contexts/ThemeContext";
+import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
+import { AppSidebar } from "@/components/AppSidebar";
+import { ThemeToggle } from "@/components/ThemeToggle";
+import { AIChatWidget } from "@/components/AIChatWidget";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Bell, Search } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+
+import LoginPage from "@/pages/LoginPage";
+import Dashboard from "@/pages/Dashboard";
+import StudentsPage from "@/pages/StudentsPage";
+import FeesPage from "@/pages/FeesPage";
+import AttendancePage from "@/pages/AttendancePage";
+import CertificatesPage from "@/pages/CertificatesPage";
+import AISettingsPage from "@/pages/AISettingsPage";
 import NotFound from "@/pages/not-found";
 
+function ProtectedRoute({ component: Component }: { component: React.ComponentType }) {
+  const { isAuthenticated, isLoading } = useAuth();
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <div className="space-y-4 w-64">
+          <Skeleton className="h-8 w-full" />
+          <Skeleton className="h-4 w-3/4" />
+          <Skeleton className="h-4 w-1/2" />
+        </div>
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return <Redirect to="/login" />;
+  }
+
+  return <Component />;
+}
+
+function AuthenticatedLayout({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
+  const [location] = useLocation();
+
+  const style = {
+    "--sidebar-width": "16rem",
+    "--sidebar-width-icon": "3rem",
+  };
+
+  return (
+    <SidebarProvider style={style as React.CSSProperties}>
+      <div className="flex h-screen w-full">
+        <AppSidebar />
+        <div className="flex flex-col flex-1 min-w-0">
+          <header className="flex items-center justify-between gap-4 p-3 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+            <div className="flex items-center gap-3">
+              <SidebarTrigger data-testid="button-sidebar-toggle" />
+              <div className="hidden md:flex items-center gap-2 text-sm text-muted-foreground">
+                <span>Smart School</span>
+                <span>/</span>
+                <span className="text-foreground capitalize">
+                  {location === "/dashboard" ? "Dashboard" : location.slice(1).replace(/-/g, " ")}
+                </span>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <div className="hidden md:flex relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder="Search..."
+                  className="w-64 pl-9"
+                  data-testid="input-global-search"
+                />
+              </div>
+              <Button variant="ghost" size="icon" data-testid="button-notifications">
+                <Bell className="h-5 w-5" />
+              </Button>
+              <ThemeToggle />
+            </div>
+          </header>
+          <main className="flex-1 overflow-auto bg-background">
+            {children}
+          </main>
+        </div>
+      </div>
+      <AIChatWidget />
+    </SidebarProvider>
+  );
+}
+
 function Router() {
+  const { isAuthenticated, isLoading } = useAuth();
+  const [location] = useLocation();
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <div className="space-y-4 w-64">
+          <Skeleton className="h-8 w-full" />
+          <Skeleton className="h-4 w-3/4" />
+          <Skeleton className="h-4 w-1/2" />
+        </div>
+      </div>
+    );
+  }
+
+  if (!isAuthenticated && location !== "/login") {
+    return <Redirect to="/login" />;
+  }
+
+  if (isAuthenticated && location === "/login") {
+    return <Redirect to="/dashboard" />;
+  }
+
+  if (location === "/") {
+    return <Redirect to={isAuthenticated ? "/dashboard" : "/login"} />;
+  }
+
   return (
     <Switch>
-      {/* Add pages below */}
-      {/* <Route path="/" component={Home}/> */}
-      {/* Fallback to 404 */}
+      <Route path="/login" component={LoginPage} />
+      <Route path="/dashboard">
+        <AuthenticatedLayout>
+          <Dashboard />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/students">
+        <AuthenticatedLayout>
+          <StudentsPage />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/fees">
+        <AuthenticatedLayout>
+          <FeesPage />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/attendance">
+        <AuthenticatedLayout>
+          <AttendancePage />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/certificates">
+        <AuthenticatedLayout>
+          <CertificatesPage />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/ai-settings">
+        <AuthenticatedLayout>
+          <AISettingsPage />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/classes">
+        <AuthenticatedLayout>
+          <PlaceholderPage title="Classes" description="Manage classes and sections" />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/subjects">
+        <AuthenticatedLayout>
+          <PlaceholderPage title="Subjects" description="Manage subjects and curriculum" />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/timetable">
+        <AuthenticatedLayout>
+          <PlaceholderPage title="Timetable" description="Class timetable management" />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/exams">
+        <AuthenticatedLayout>
+          <PlaceholderPage title="Examinations" description="Manage exams and schedules" />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/marks">
+        <AuthenticatedLayout>
+          <PlaceholderPage title="Marks Entry" description="Enter and manage exam marks" />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/report-cards">
+        <AuthenticatedLayout>
+          <PlaceholderPage title="Report Cards" description="Generate student report cards" />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/receipts">
+        <AuthenticatedLayout>
+          <PlaceholderPage title="Fee Receipts" description="View and print fee receipts" />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/expenses">
+        <AuthenticatedLayout>
+          <PlaceholderPage title="Expenses" description="Track school expenses" />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/library">
+        <AuthenticatedLayout>
+          <PlaceholderPage title="Library" description="Manage library books and members" />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/transport">
+        <AuthenticatedLayout>
+          <PlaceholderPage title="Transport" description="Manage vehicles and routes" />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/hostel">
+        <AuthenticatedLayout>
+          <PlaceholderPage title="Hostel" description="Manage hostels and rooms" />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/notices">
+        <AuthenticatedLayout>
+          <PlaceholderPage title="Notices" description="School announcements" />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/messages">
+        <AuthenticatedLayout>
+          <PlaceholderPage title="Messages" description="Internal messaging system" />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/homework">
+        <AuthenticatedLayout>
+          <PlaceholderPage title="Homework" description="Manage homework assignments" />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/reports">
+        <AuthenticatedLayout>
+          <PlaceholderPage title="Reports" description="Generate various reports" />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/downloads">
+        <AuthenticatedLayout>
+          <PlaceholderPage title="Downloads" description="Study materials and resources" />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/ai-assistant">
+        <AuthenticatedLayout>
+          <PlaceholderPage title="AI Assistant" description="AI-powered learning assistant" />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/settings">
+        <AuthenticatedLayout>
+          <PlaceholderPage title="Settings" description="School settings and configuration" />
+        </AuthenticatedLayout>
+      </Route>
       <Route component={NotFound} />
     </Switch>
+  );
+}
+
+function PlaceholderPage({ title, description }: { title: string; description: string }) {
+  return (
+    <div className="p-6">
+      <h1 className="text-2xl font-bold">{title}</h1>
+      <p className="text-muted-foreground">{description}</p>
+      <div className="mt-8 flex items-center justify-center h-64 border-2 border-dashed rounded-lg">
+        <div className="text-center text-muted-foreground">
+          <p className="text-lg font-medium">Coming Soon</p>
+          <p className="text-sm">This module is under development</p>
+        </div>
+      </div>
+    </div>
   );
 }
 
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <Toaster />
-        <Router />
-      </TooltipProvider>
+      <ThemeProvider>
+        <AuthProvider>
+          <TooltipProvider>
+            <Toaster />
+            <Router />
+          </TooltipProvider>
+        </AuthProvider>
+      </ThemeProvider>
     </QueryClientProvider>
   );
 }
