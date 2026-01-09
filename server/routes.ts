@@ -4,6 +4,12 @@ import session from "express-session";
 import { storage } from "./storage";
 import { loginSchema, insertStudentSchema, insertAttendanceSchema, insertFeeTransactionSchema } from "@shared/schema";
 import { z } from "zod";
+import OpenAI from "openai";
+
+const zaiClient = new OpenAI({
+  apiKey: process.env.ZAI_API_KEY,
+  baseURL: "https://api.z.ai/api/paas/v4",
+});
 
 declare module "express-session" {
   interface SessionData {
@@ -302,27 +308,45 @@ export async function registerRoutes(
     try {
       const { message } = req.body;
       
-      const responses: Record<string, string> = {
-        "attendance": "Your attendance this month is 92.5%. You have been present for 74 out of 80 school days. Keep up the good work!",
-        "fee": "Your current fee status shows ₹25,000 pending for the third quarter. The due date is 15th March 2024. You can pay via UPI, card, or net banking.",
-        "exam": "Your upcoming exams: Mathematics (10th March), Science (12th March), English (14th March). All exams start at 9:00 AM. Download admit cards from the Downloads section.",
-        "timetable": "Today's schedule: Period 1 - Mathematics (9:00-9:45), Period 2 - Science (10:00-10:45), Period 3 - English (11:00-11:45), Period 4 - Hindi (12:00-12:45).",
-        "homework": "Pending homework: Mathematics - Chapter 5 Exercise (Due: 5th March), Science - Lab Report (Due: 6th March). Submit through the Homework section.",
-        "library": "You currently have 2 books issued: 'Introduction to Physics' (Due: 15th March) and 'History of India' (Due: 14th March). Visit the library section to renew or return books.",
-      };
+      const user = await storage.getUser(req.session.userId!);
+      const students = await storage.getStudents();
+      const classes = await storage.getClasses();
       
-      const lowerMessage = message.toLowerCase();
-      let response = "I'm your Smart School AI Assistant. I can help you with:\n\n- Attendance information\n- Fee status and payments\n- Exam schedules\n- Timetable details\n- Homework assignments\n- Library books\n\nWhat would you like to know?";
-      
-      for (const [keyword, resp] of Object.entries(responses)) {
-        if (lowerMessage.includes(keyword)) {
-          response = resp;
-          break;
-        }
-      }
+      const systemPrompt = `You are a helpful AI assistant for Smart School Management System, an Indian school serving CBSE/ICSE/State board students.
+
+Current Context:
+- Total Students: ${students.length}
+- Total Classes: ${classes.length}
+- User Role: ${user?.role || 'unknown'}
+- User Name: ${user?.firstName} ${user?.lastName}
+
+You help with:
+- Attendance information and tracking
+- Fee status, payments, and financial queries (use ₹ for currency, lakhs/crores notation)
+- Exam schedules and results
+- Timetable and class schedules
+- Homework assignments
+- Library book information
+- Transport and hostel details
+- General school administration queries
+
+Always be helpful, concise, and use Indian English conventions. Format amounts in Indian Rupees (₹) with proper lakh/crore notation.`;
+
+      const completion = await zaiClient.chat.completions.create({
+        model: "glm-4.7",
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: message }
+        ],
+        max_tokens: 500,
+        temperature: 0.7,
+      });
+
+      const response = completion.choices[0]?.message?.content || "I apologize, but I couldn't process your request. Please try again.";
       
       res.json({ response });
     } catch (error) {
+      console.error("AI Chat Error:", error);
       res.status(500).json({ message: "Failed to process chat request" });
     }
   });
@@ -330,29 +354,39 @@ export async function registerRoutes(
   // ==================== DASHBOARD ====================
   app.get("/api/dashboard/admin", requireAuth, async (req, res) => {
     try {
+      const students = await storage.getStudents();
+      const classes = await storage.getClasses();
+      const subjects = await storage.getSubjects();
+      const feeTransactions = await storage.getFeeTransactions();
+      const feeAllotments = await storage.getFeeAllotments();
+      
+      const totalStudents = students.length;
+      const activeStudents = students.filter(s => s.isActive).length;
+      
+      const feeCollected = feeTransactions.reduce((sum, t) => sum + (t.amount || 0), 0);
+      const totalFeesDue = feeAllotments.reduce((sum, f) => sum + (f.totalAmount || 0), 0);
+      const feePending = totalFeesDue - feeCollected;
+      
+      const today = new Date().toISOString().split('T')[0];
+      const attendance = await storage.getAttendance(undefined, undefined, today);
+      const presentCount = attendance.filter(a => a.status === 'present').length;
+      const attendancePercentage = totalStudents > 0 
+        ? Math.round((presentCount / totalStudents) * 100 * 10) / 10 
+        : 0;
+      
       res.json({
-        totalStudents: 2456,
-        totalTeachers: 85,
-        totalStaff: 42,
-        attendancePercentage: 94.5,
-        feeCollected: 4567890,
-        feePending: 1234567,
-        totalBooks: 12500,
-        booksIssued: 456,
-        transportStudents: 890,
-        hostelStudents: 234,
-        recentNotices: [
-          { id: "1", title: "Annual Day Celebration - 15th March", date: "2024-03-01" },
-          { id: "2", title: "Parent Teacher Meeting Schedule", date: "2024-02-28" },
-          { id: "3", title: "Winter Vacation Notice", date: "2024-02-25" },
-        ],
-        upcomingEvents: [
-          { id: "1", title: "Half Yearly Exams Begin", date: "2024-03-10" },
-          { id: "2", title: "Science Exhibition", date: "2024-03-15" },
-          { id: "3", title: "Sports Day", date: "2024-03-20" },
-        ],
+        totalStudents,
+        activeStudents,
+        totalClasses: classes.length,
+        totalSubjects: subjects.length,
+        attendancePercentage,
+        feeCollected,
+        feePending: Math.max(0, feePending),
+        recentNotices: [],
+        upcomingEvents: [],
       });
     } catch (error) {
+      console.error("Dashboard Error:", error);
       res.status(500).json({ message: "Failed to fetch dashboard data" });
     }
   });
