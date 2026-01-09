@@ -504,13 +504,32 @@ export const studyMaterials = pgTable("study_materials", {
 export const expenses = pgTable("expenses", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   category: text("category").notNull(),
-  name: text("name").notNull(),
-  description: text("description"),
+  description: text("description").notNull(),
   amount: decimal("amount").notNull(),
   expenseDate: date("expense_date").notNull(),
-  invoiceNo: text("invoice_no"),
+  paidTo: text("paid_to"),
+  paymentMode: paymentModeEnum("payment_mode"),
+  reference: text("reference"),
   attachmentUrl: text("attachment_url"),
-  createdBy: varchar("created_by").references(() => users.id),
+  addedBy: varchar("added_by").references(() => users.id),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Report Cards
+export const reportCards = pgTable("report_cards", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  studentId: varchar("student_id").notNull().references(() => students.id),
+  examId: varchar("exam_id").notNull().references(() => exams.id),
+  classId: varchar("class_id").notNull().references(() => classes.id),
+  sectionId: varchar("section_id").references(() => sections.id),
+  totalMarks: decimal("total_marks"),
+  obtainedMarks: decimal("obtained_marks"),
+  percentage: decimal("percentage"),
+  grade: text("grade"),
+  rank: integer("rank"),
+  remarks: text("remarks"),
+  subjectWiseMarks: jsonb("subject_wise_marks"),
+  generatedBy: varchar("generated_by").references(() => users.id),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -606,6 +625,9 @@ export const insertHostelSchema = createInsertSchema(hostels).omit({ id: true, c
 export const insertHostelRoomSchema = createInsertSchema(hostelRooms).omit({ id: true, createdAt: true });
 export const insertHostelAllocationSchema = createInsertSchema(hostelAllocations).omit({ id: true, createdAt: true });
 export const insertParentStudentSchema = createInsertSchema(parentStudents).omit({ id: true, createdAt: true });
+export const insertIncomeSchema = createInsertSchema(income).omit({ id: true, createdAt: true });
+export const insertExpenseSchema = createInsertSchema(expenses).omit({ id: true, createdAt: true });
+export const insertReportCardSchema = createInsertSchema(reportCards).omit({ id: true, createdAt: true });
 
 // Types
 export type User = typeof users.$inferSelect;
@@ -673,12 +695,16 @@ export type InsertLibraryIssue = z.infer<typeof insertLibraryIssueSchema>;
 export type HomeworkSubmission = typeof homeworkSubmissions.$inferSelect;
 export type StudyMaterial = typeof studyMaterials.$inferSelect;
 export type Expense = typeof expenses.$inferSelect;
+export type InsertExpense = z.infer<typeof insertExpenseSchema>;
 export type Income = typeof income.$inferSelect;
+export type ReportCard = typeof reportCards.$inferSelect;
+export type InsertReportCard = z.infer<typeof insertReportCardSchema>;
 export type ClassSubject = typeof classSubjects.$inferSelect;
 export type InsertClassSubject = z.infer<typeof insertClassSubjectSchema>;
 export type InsertTimetable = z.infer<typeof insertTimetableSchema>;
 export type ParentStudent = typeof parentStudents.$inferSelect;
 export type InsertParentStudent = z.infer<typeof insertParentStudentSchema>;
+export type InsertIncome = z.infer<typeof insertIncomeSchema>;
 
 // Additional schemas for forms
 export const loginSchema = z.object({

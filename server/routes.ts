@@ -2649,6 +2649,1047 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
     }
   });
 
+  // ==================== ACCOUNTANT ====================
+  const requireAccountant = async (req: Request, res: Response, next: () => void) => {
+    const user = await storage.getUser(req.session.userId!);
+    if (!user || (user.role !== 'accountant' && user.role !== 'admin')) {
+      return res.status(403).json({ message: "Access denied. Accountant/Admin only." });
+    }
+    next();
+  };
+
+  app.get("/api/accountant/collect-fees", requireAuth, async (req, res) => {
+    try {
+      const user = await storage.getUser(req.session.userId!);
+      if (!user || (user.role !== 'accountant' && user.role !== 'admin')) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const { search } = req.query;
+      const allStudents = await storage.getStudents();
+      const allClasses = await storage.getClasses();
+      const allSections = await storage.getSections();
+      const feeAllotments = await storage.getFeeAllotments();
+      const feeTransactions = await storage.getFeeTransactions();
+      const feeTypes = await storage.getFeeTypes();
+
+      let students = allStudents.filter(s => s.isActive);
+      
+      if (search && typeof search === 'string') {
+        const searchLower = search.toLowerCase();
+        students = students.filter(s => 
+          s.firstName?.toLowerCase().includes(searchLower) ||
+          s.lastName?.toLowerCase().includes(searchLower) ||
+          s.admissionNo?.toLowerCase().includes(searchLower)
+        );
+      }
+
+      const studentsWithDues = students.map(student => {
+        const studentAllotments = feeAllotments.filter(a => a.studentId === student.id);
+        const studentTransactions = feeTransactions.filter(t => t.studentId === student.id);
+        
+        const totalFees = studentAllotments.reduce((sum, a) => sum + parseFloat(a.netAmount || '0'), 0);
+        const paidAmount = studentTransactions.reduce((sum, t) => sum + parseFloat(t.amountPaid || '0'), 0);
+        const pendingAmount = Math.max(0, totalFees - paidAmount);
+        
+        const classData = allClasses.find(c => c.id === student.classId);
+        const sectionData = allSections.find(s => s.id === student.sectionId);
+
+        return {
+          id: student.id,
+          admissionNo: student.admissionNo,
+          firstName: student.firstName,
+          lastName: student.lastName,
+          className: classData?.name || 'Unknown',
+          sectionName: sectionData?.name || '',
+          totalFees,
+          paidAmount,
+          pendingAmount,
+          status: pendingAmount <= 0 ? 'paid' : pendingAmount < totalFees ? 'partial' : 'pending',
+        };
+      }).filter(s => s.pendingAmount > 0);
+
+      res.json({ students: studentsWithDues, feeTypes });
+    } catch (error) {
+      console.error("Collect fees error:", error);
+      res.status(500).json({ message: "Failed to fetch students for fee collection" });
+    }
+  });
+
+  app.post("/api/accountant/collect-fees", requireAuth, async (req, res) => {
+    try {
+      const user = await storage.getUser(req.session.userId!);
+      if (!user || (user.role !== 'accountant' && user.role !== 'admin')) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const { studentId, amount, paymentMode, referenceNumber, remarks } = req.body;
+      
+      if (!studentId || !amount || parseFloat(amount) <= 0) {
+        return res.status(400).json({ message: "Invalid payment data" });
+      }
+
+      const receiptNo = `RCP${Date.now()}${Math.floor(Math.random() * 1000)}`;
+      const today = new Date().toISOString().split('T')[0];
+
+      const transaction = await storage.createFeeTransaction({
+        studentId,
+        receiptNo,
+        paymentDate: today,
+        amountPaid: amount.toString(),
+        paymentMode: paymentMode || 'cash',
+        referenceNumber: referenceNumber || null,
+        status: 'completed',
+        receivedBy: user.id,
+        remarks: remarks || null,
+      });
+
+      res.status(201).json({ 
+        transaction,
+        receiptNo,
+        message: "Payment collected successfully" 
+      });
+    } catch (error) {
+      console.error("Collect fee error:", error);
+      res.status(500).json({ message: "Failed to process payment" });
+    }
+  });
+
+  app.get("/api/accountant/fee-reports", requireAuth, async (req, res) => {
+    try {
+      const user = await storage.getUser(req.session.userId!);
+      if (!user || (user.role !== 'accountant' && user.role !== 'admin')) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const { dateFrom, dateTo } = req.query;
+      const feeTransactions = await storage.getFeeTransactions();
+      const feeAllotments = await storage.getFeeAllotments();
+      const allStudents = await storage.getStudents();
+      const allClasses = await storage.getClasses();
+
+      let filteredTransactions = feeTransactions;
+      if (dateFrom && typeof dateFrom === 'string') {
+        filteredTransactions = filteredTransactions.filter(t => 
+          t.paymentDate && t.paymentDate >= dateFrom
+        );
+      }
+      if (dateTo && typeof dateTo === 'string') {
+        filteredTransactions = filteredTransactions.filter(t => 
+          t.paymentDate && t.paymentDate <= dateTo
+        );
+      }
+
+      const totalCollected = filteredTransactions.reduce((sum, t) => sum + parseFloat(t.amountPaid || '0'), 0);
+      const totalDues = feeAllotments.reduce((sum, a) => sum + parseFloat(a.netAmount || '0'), 0);
+      const totalPaid = feeTransactions.reduce((sum, t) => sum + parseFloat(t.amountPaid || '0'), 0);
+      const pendingAmount = Math.max(0, totalDues - totalPaid);
+
+      const collectionByMode: Record<string, number> = {};
+      filteredTransactions.forEach(t => {
+        const mode = t.paymentMode || 'cash';
+        collectionByMode[mode] = (collectionByMode[mode] || 0) + parseFloat(t.amountPaid || '0');
+      });
+
+      const dailyCollection: Record<string, number> = {};
+      filteredTransactions.forEach(t => {
+        if (t.paymentDate) {
+          dailyCollection[t.paymentDate] = (dailyCollection[t.paymentDate] || 0) + parseFloat(t.amountPaid || '0');
+        }
+      });
+
+      const studentDues = allStudents.filter(s => s.isActive).map(student => {
+        const studentAllotments = feeAllotments.filter(a => a.studentId === student.id);
+        const studentTransactions = feeTransactions.filter(t => t.studentId === student.id);
+        const totalFees = studentAllotments.reduce((sum, a) => sum + parseFloat(a.netAmount || '0'), 0);
+        const paidAmount = studentTransactions.reduce((sum, t) => sum + parseFloat(t.amountPaid || '0'), 0);
+        const pending = totalFees - paidAmount;
+        const classData = allClasses.find(c => c.id === student.classId);
+        return {
+          studentId: student.id,
+          name: `${student.firstName} ${student.lastName}`,
+          admissionNo: student.admissionNo,
+          className: classData?.name || '',
+          pending
+        };
+      }).filter(s => s.pending > 0).sort((a, b) => b.pending - a.pending);
+
+      const topDefaulters = studentDues.slice(0, 10);
+
+      res.json({
+        totalCollected,
+        totalDues,
+        pendingAmount,
+        collectionByMode: Object.entries(collectionByMode).map(([mode, amount]) => ({ mode, amount })),
+        dailyCollection: Object.entries(dailyCollection).map(([date, amount]) => ({ date, amount })).sort((a, b) => a.date.localeCompare(b.date)),
+        topDefaulters,
+        transactionCount: filteredTransactions.length,
+      });
+    } catch (error) {
+      console.error("Fee reports error:", error);
+      res.status(500).json({ message: "Failed to fetch fee reports" });
+    }
+  });
+
+  app.get("/api/accountant/income", requireAuth, async (req, res) => {
+    try {
+      const user = await storage.getUser(req.session.userId!);
+      if (!user || (user.role !== 'accountant' && user.role !== 'admin')) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const { category, dateFrom, dateTo } = req.query;
+      const incomeEntries = await storage.getIncomeEntries(
+        category as string | undefined,
+        dateFrom as string | undefined,
+        dateTo as string | undefined
+      );
+      res.json(incomeEntries);
+    } catch (error) {
+      console.error("Get income error:", error);
+      res.status(500).json({ message: "Failed to fetch income entries" });
+    }
+  });
+
+  app.post("/api/accountant/income", requireAuth, async (req, res) => {
+    try {
+      const user = await storage.getUser(req.session.userId!);
+      if (!user || (user.role !== 'accountant' && user.role !== 'admin')) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const { description, amount, incomeDate, category, remarks } = req.body;
+      
+      if (!description || !amount || parseFloat(amount) <= 0) {
+        return res.status(400).json({ message: "Invalid income data" });
+      }
+
+      const incomeEntry = await storage.createIncomeEntry({
+        description,
+        amount: amount.toString(),
+        incomeDate: incomeDate || new Date().toISOString().split('T')[0],
+        category: category || 'misc',
+        remarks: remarks || null,
+        addedBy: user.id,
+      });
+
+      res.status(201).json(incomeEntry);
+    } catch (error) {
+      console.error("Create income error:", error);
+      res.status(500).json({ message: "Failed to create income entry" });
+    }
+  });
+
+  app.put("/api/accountant/income/:id", requireAuth, async (req, res) => {
+    try {
+      const user = await storage.getUser(req.session.userId!);
+      if (!user || (user.role !== 'accountant' && user.role !== 'admin')) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const existingEntry = await storage.getIncomeEntry(req.params.id);
+      if (!existingEntry) {
+        return res.status(404).json({ message: "Income entry not found" });
+      }
+
+      const updated = await storage.updateIncomeEntry(req.params.id, req.body);
+      res.json(updated);
+    } catch (error) {
+      console.error("Update income error:", error);
+      res.status(500).json({ message: "Failed to update income entry" });
+    }
+  });
+
+  app.delete("/api/accountant/income/:id", requireAuth, async (req, res) => {
+    try {
+      const user = await storage.getUser(req.session.userId!);
+      if (!user || (user.role !== 'accountant' && user.role !== 'admin')) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const deleted = await storage.deleteIncomeEntry(req.params.id);
+      if (deleted) {
+        res.json({ message: "Income entry deleted successfully" });
+      } else {
+        res.status(404).json({ message: "Income entry not found" });
+      }
+    } catch (error) {
+      console.error("Delete income error:", error);
+      res.status(500).json({ message: "Failed to delete income entry" });
+    }
+  });
+
+  app.get("/api/accountant/transactions", requireAuth, async (req, res) => {
+    try {
+      const user = await storage.getUser(req.session.userId!);
+      if (!user || (user.role !== 'accountant' && user.role !== 'admin')) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const { search, dateFrom, dateTo, paymentMode } = req.query;
+      const feeTransactions = await storage.getFeeTransactions();
+      const allStudents = await storage.getStudents();
+      const allClasses = await storage.getClasses();
+
+      let transactions = feeTransactions.map(t => {
+        const student = allStudents.find(s => s.id === t.studentId);
+        const classData = allClasses.find(c => c.id === student?.classId);
+        return {
+          ...t,
+          studentName: student ? `${student.firstName} ${student.lastName}` : 'Unknown',
+          admissionNo: student?.admissionNo || '',
+          className: classData?.name || '',
+        };
+      });
+
+      if (search && typeof search === 'string') {
+        const searchLower = search.toLowerCase();
+        transactions = transactions.filter(t => 
+          t.receiptNo?.toLowerCase().includes(searchLower) ||
+          t.studentName?.toLowerCase().includes(searchLower) ||
+          t.admissionNo?.toLowerCase().includes(searchLower)
+        );
+      }
+
+      if (dateFrom && typeof dateFrom === 'string') {
+        transactions = transactions.filter(t => t.paymentDate && t.paymentDate >= dateFrom);
+      }
+      if (dateTo && typeof dateTo === 'string') {
+        transactions = transactions.filter(t => t.paymentDate && t.paymentDate <= dateTo);
+      }
+      if (paymentMode && typeof paymentMode === 'string') {
+        transactions = transactions.filter(t => t.paymentMode === paymentMode);
+      }
+
+      transactions.sort((a, b) => (b.paymentDate || '').localeCompare(a.paymentDate || ''));
+
+      res.json(transactions);
+    } catch (error) {
+      console.error("Transactions error:", error);
+      res.status(500).json({ message: "Failed to fetch transactions" });
+    }
+  });
+
+  app.get("/api/accountant/balance-report", requireAuth, async (req, res) => {
+    try {
+      const user = await storage.getUser(req.session.userId!);
+      if (!user || (user.role !== 'accountant' && user.role !== 'admin')) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const feeTransactions = await storage.getFeeTransactions();
+      const feeAllotments = await storage.getFeeAllotments();
+      const incomeEntries = await storage.getIncomeEntries();
+
+      const totalFeesDue = feeAllotments.reduce((sum, a) => sum + parseFloat(a.netAmount || '0'), 0);
+      const totalFeesCollected = feeTransactions.reduce((sum, t) => sum + parseFloat(t.amountPaid || '0'), 0);
+      const totalIncome = incomeEntries.reduce((sum, i) => sum + parseFloat(i.amount || '0'), 0);
+      const pendingFees = Math.max(0, totalFeesDue - totalFeesCollected);
+
+      const monthlyData: Record<string, { feeCollection: number; income: number }> = {};
+      
+      feeTransactions.forEach(t => {
+        if (t.paymentDate) {
+          const month = t.paymentDate.substring(0, 7);
+          if (!monthlyData[month]) monthlyData[month] = { feeCollection: 0, income: 0 };
+          monthlyData[month].feeCollection += parseFloat(t.amountPaid || '0');
+        }
+      });
+
+      incomeEntries.forEach(i => {
+        if (i.incomeDate) {
+          const month = i.incomeDate.substring(0, 7);
+          if (!monthlyData[month]) monthlyData[month] = { feeCollection: 0, income: 0 };
+          monthlyData[month].income += parseFloat(i.amount || '0');
+        }
+      });
+
+      const monthlyComparison = Object.entries(monthlyData)
+        .map(([month, data]) => ({
+          month,
+          feeCollection: data.feeCollection,
+          income: data.income,
+          total: data.feeCollection + data.income
+        }))
+        .sort((a, b) => a.month.localeCompare(b.month));
+
+      const incomeByCategory: Record<string, number> = {};
+      incomeEntries.forEach(i => {
+        const category = i.category || 'misc';
+        incomeByCategory[category] = (incomeByCategory[category] || 0) + parseFloat(i.amount || '0');
+      });
+
+      res.json({
+        summary: {
+          totalFeesDue,
+          totalFeesCollected,
+          pendingFees,
+          totalIncome,
+          totalRevenue: totalFeesCollected + totalIncome,
+          collectionPercentage: totalFeesDue > 0 ? Math.round((totalFeesCollected / totalFeesDue) * 100) : 0,
+        },
+        monthlyComparison,
+        incomeByCategory: Object.entries(incomeByCategory).map(([category, amount]) => ({ category, amount })),
+      });
+    } catch (error) {
+      console.error("Balance report error:", error);
+      res.status(500).json({ message: "Failed to fetch balance report" });
+    }
+  });
+
+  // ==================== LIBRARIAN ROUTES ====================
+  const requireLibrarian = async (req: Request, res: Response, next: NextFunction) => {
+    if (!req.session.userId) {
+      return res.status(401).json({ message: "Unauthorized" });
+    }
+    const user = await storage.getUser(req.session.userId);
+    if (!user || (user.role !== 'librarian' && user.role !== 'admin')) {
+      return res.status(403).json({ message: "Access denied. Librarian or admin role required." });
+    }
+    next();
+  };
+
+  app.get("/api/librarian/books", requireLibrarian, async (req, res) => {
+    try {
+      const { category, availability, author } = req.query;
+      let books = await storage.getLibraryBooks(category as string | undefined);
+      
+      if (availability === 'available') {
+        books = books.filter(b => (b.availableQuantity || 0) > 0);
+      } else if (availability === 'unavailable') {
+        books = books.filter(b => (b.availableQuantity || 0) === 0);
+      }
+      
+      if (author) {
+        const authorLower = (author as string).toLowerCase();
+        books = books.filter(b => b.author?.toLowerCase().includes(authorLower));
+      }
+      
+      res.json(books);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch books" });
+    }
+  });
+
+  app.post("/api/librarian/books", requireLibrarian, async (req, res) => {
+    try {
+      const validatedData = insertLibraryBookSchema.parse(req.body);
+      const book = await storage.createLibraryBook(validatedData);
+      res.status(201).json(book);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to create book" });
+    }
+  });
+
+  app.put("/api/librarian/books/:id", requireLibrarian, async (req, res) => {
+    try {
+      const existingBook = await storage.getLibraryBook(req.params.id);
+      if (!existingBook) {
+        return res.status(404).json({ message: "Book not found" });
+      }
+      const validatedData = insertLibraryBookSchema.partial().parse(req.body);
+      const book = await storage.updateLibraryBook(req.params.id, validatedData);
+      res.json(book);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to update book" });
+    }
+  });
+
+  app.delete("/api/librarian/books/:id", requireLibrarian, async (req, res) => {
+    try {
+      const existingBook = await storage.getLibraryBook(req.params.id);
+      if (!existingBook) {
+        return res.status(404).json({ message: "Book not found" });
+      }
+      const deleted = await storage.deleteLibraryBook(req.params.id);
+      if (deleted) {
+        res.json({ message: "Book deleted successfully" });
+      } else {
+        res.status(500).json({ message: "Failed to delete book" });
+      }
+    } catch (error) {
+      res.status(500).json({ message: "Failed to delete book" });
+    }
+  });
+
+  app.get("/api/librarian/members", requireLibrarian, async (req, res) => {
+    try {
+      const students = await storage.getStudents();
+      const teachers = await storage.getTeachers();
+      const issues = await storage.getLibraryIssues();
+      
+      const memberList = [
+        ...students.map(s => ({
+          id: s.id,
+          type: 'student' as const,
+          name: `${s.firstName} ${s.lastName}`,
+          admissionNo: s.admissionNo,
+          classId: s.classId,
+          email: s.email,
+          phone: s.phone,
+          activeLoans: issues.filter(i => i.memberId === s.id && i.status === 'issued').length,
+          totalBorrowed: issues.filter(i => i.memberId === s.id).length,
+        })),
+        ...teachers.map(t => ({
+          id: t.id,
+          type: 'teacher' as const,
+          name: `${t.firstName} ${t.lastName}`,
+          email: t.email,
+          phone: t.phone,
+          activeLoans: issues.filter(i => i.memberId === t.id && i.status === 'issued').length,
+          totalBorrowed: issues.filter(i => i.memberId === t.id).length,
+        })),
+      ];
+      
+      res.json(memberList);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch library members" });
+    }
+  });
+
+  app.get("/api/librarian/member/:id/history", requireLibrarian, async (req, res) => {
+    try {
+      const issues = await storage.getLibraryIssuesByMember(req.params.id);
+      const books = await storage.getLibraryBooks();
+      
+      const history = issues.map(issue => ({
+        ...issue,
+        bookTitle: books.find(b => b.id === issue.bookId)?.title || 'Unknown',
+      }));
+      
+      res.json(history);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch member history" });
+    }
+  });
+
+  app.post("/api/librarian/issue", requireLibrarian, async (req, res) => {
+    try {
+      const validatedData = insertLibraryIssueSchema.parse(req.body);
+      
+      const book = await storage.getLibraryBook(validatedData.bookId);
+      if (!book) {
+        return res.status(404).json({ message: "Book not found" });
+      }
+      
+      if ((book.availableQuantity || 0) <= 0) {
+        return res.status(400).json({ message: "Book is not available for issue" });
+      }
+      
+      const issueWithIssuer = {
+        ...validatedData,
+        issuedBy: req.session.userId,
+        status: 'issued' as const,
+      };
+      
+      const issue = await storage.createLibraryIssue(issueWithIssuer);
+      
+      await storage.updateLibraryBook(book.id, {
+        availableQuantity: (book.availableQuantity || 1) - 1
+      });
+      
+      res.status(201).json(issue);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to issue book" });
+    }
+  });
+
+  app.post("/api/librarian/return/:id", requireLibrarian, async (req, res) => {
+    try {
+      const issue = await storage.getLibraryIssue(req.params.id);
+      if (!issue) {
+        return res.status(404).json({ message: "Issue record not found" });
+      }
+      
+      if (issue.status === 'returned') {
+        return res.status(400).json({ message: "Book already returned" });
+      }
+      
+      const today = new Date().toISOString().split('T')[0];
+      const dueDate = new Date(issue.dueDate);
+      const returnDate = new Date(today);
+      
+      let fineAmount = "0";
+      if (returnDate > dueDate) {
+        const diffTime = Math.abs(returnDate.getTime() - dueDate.getTime());
+        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+        const finePerDay = 2;
+        fineAmount = (diffDays * finePerDay).toString();
+      }
+      
+      const updatedIssue = await storage.updateLibraryIssue(req.params.id, {
+        returnDate: today,
+        status: 'returned',
+        fineAmount
+      });
+      
+      const book = await storage.getLibraryBook(issue.bookId);
+      if (book) {
+        await storage.updateLibraryBook(book.id, {
+          availableQuantity: (book.availableQuantity || 0) + 1
+        });
+      }
+      
+      res.json({ ...updatedIssue, calculatedFine: parseFloat(fineAmount) });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to return book" });
+    }
+  });
+
+  app.get("/api/librarian/issued", requireLibrarian, async (req, res) => {
+    try {
+      const { status } = req.query;
+      const issues = await storage.getLibraryIssues(status as string | undefined);
+      const books = await storage.getLibraryBooks();
+      const students = await storage.getStudents();
+      const teachers = await storage.getTeachers();
+      
+      const enrichedIssues = issues.map(issue => {
+        const book = books.find(b => b.id === issue.bookId);
+        const student = students.find(s => s.id === issue.memberId);
+        const teacher = teachers.find(t => t.id === issue.memberId);
+        const member = student || teacher;
+        
+        return {
+          ...issue,
+          bookTitle: book?.title || 'Unknown',
+          bookIsbn: book?.isbn || '',
+          memberName: member ? `${member.firstName} ${member.lastName}` : 'Unknown',
+          memberType: student ? 'student' : 'teacher',
+        };
+      });
+      
+      res.json(enrichedIssues);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch issued books" });
+    }
+  });
+
+  app.get("/api/librarian/reports", requireLibrarian, async (req, res) => {
+    try {
+      const books = await storage.getLibraryBooks();
+      const issues = await storage.getLibraryIssues();
+      const students = await storage.getStudents();
+      const teachers = await storage.getTeachers();
+      
+      const totalBooks = books.reduce((sum, b) => sum + (b.quantity || 0), 0);
+      const availableBooks = books.reduce((sum, b) => sum + (b.availableQuantity || 0), 0);
+      const issuedBooks = totalBooks - availableBooks;
+      const uniqueTitles = books.length;
+      
+      const issuedIssues = issues.filter(i => i.status === 'issued');
+      const today = new Date();
+      const overdueIssues = issuedIssues.filter(i => new Date(i.dueDate) < today);
+      
+      const bookIssueCount: Record<string, number> = {};
+      issues.forEach(i => {
+        bookIssueCount[i.bookId] = (bookIssueCount[i.bookId] || 0) + 1;
+      });
+      
+      const popularBooks = Object.entries(bookIssueCount)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 10)
+        .map(([bookId, count]) => {
+          const book = books.find(b => b.id === bookId);
+          return {
+            bookId,
+            title: book?.title || 'Unknown',
+            author: book?.author || '',
+            issueCount: count,
+          };
+        });
+      
+      const memberIssueCount: Record<string, number> = {};
+      issues.forEach(i => {
+        memberIssueCount[i.memberId] = (memberIssueCount[i.memberId] || 0) + 1;
+      });
+      
+      const activeMembers = Object.entries(memberIssueCount)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 10)
+        .map(([memberId, count]) => {
+          const student = students.find(s => s.id === memberId);
+          const teacher = teachers.find(t => t.id === memberId);
+          const member = student || teacher;
+          return {
+            memberId,
+            name: member ? `${member.firstName} ${member.lastName}` : 'Unknown',
+            type: student ? 'student' : 'teacher',
+            borrowCount: count,
+          };
+        });
+      
+      const categoryStats: Record<string, { count: number; available: number }> = {};
+      books.forEach(b => {
+        const cat = b.category || 'Uncategorized';
+        if (!categoryStats[cat]) categoryStats[cat] = { count: 0, available: 0 };
+        categoryStats[cat].count += b.quantity || 0;
+        categoryStats[cat].available += b.availableQuantity || 0;
+      });
+      
+      const collectionByCategory = Object.entries(categoryStats).map(([category, stats]) => ({
+        category,
+        count: stats.count,
+        available: stats.available,
+      }));
+      
+      const overdueList = overdueIssues.map(issue => {
+        const book = books.find(b => b.id === issue.bookId);
+        const student = students.find(s => s.id === issue.memberId);
+        const teacher = teachers.find(t => t.id === issue.memberId);
+        const member = student || teacher;
+        const daysOverdue = Math.ceil((today.getTime() - new Date(issue.dueDate).getTime()) / (1000 * 60 * 60 * 24));
+        const fine = daysOverdue * 2;
+        
+        return {
+          id: issue.id,
+          bookTitle: book?.title || 'Unknown',
+          memberName: member ? `${member.firstName} ${member.lastName}` : 'Unknown',
+          memberType: student ? 'student' : 'teacher',
+          dueDate: issue.dueDate,
+          daysOverdue,
+          fine,
+        };
+      }).sort((a, b) => b.daysOverdue - a.daysOverdue);
+      
+      res.json({
+        summary: {
+          totalBooks,
+          availableBooks,
+          issuedBooks,
+          uniqueTitles,
+          totalMembers: students.length + teachers.length,
+          activeIssues: issuedIssues.length,
+          overdueCount: overdueIssues.length,
+        },
+        popularBooks,
+        activeMembers,
+        collectionByCategory,
+        overdueList,
+      });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch library reports" });
+    }
+  });
+
+  // ==================== EXPENSES ====================
+  app.get("/api/expenses", requireAuth, async (req, res) => {
+    try {
+      const { category, dateFrom, dateTo } = req.query;
+      const expenses = await storage.getExpenses(
+        category as string | undefined,
+        dateFrom as string | undefined,
+        dateTo as string | undefined
+      );
+      res.json(expenses);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch expenses" });
+    }
+  });
+
+  app.get("/api/expenses/:id", requireAuth, async (req, res) => {
+    try {
+      const expense = await storage.getExpense(req.params.id);
+      if (!expense) {
+        return res.status(404).json({ message: "Expense not found" });
+      }
+      res.json(expense);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch expense" });
+    }
+  });
+
+  app.post("/api/expenses", requireAuth, async (req, res) => {
+    try {
+      const expenseData = {
+        ...req.body,
+        addedBy: req.session.userId,
+      };
+      const expense = await storage.createExpense(expenseData);
+      res.status(201).json(expense);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to create expense" });
+    }
+  });
+
+  app.put("/api/expenses/:id", requireAuth, async (req, res) => {
+    try {
+      const existing = await storage.getExpense(req.params.id);
+      if (!existing) {
+        return res.status(404).json({ message: "Expense not found" });
+      }
+      const expense = await storage.updateExpense(req.params.id, req.body);
+      res.json(expense);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to update expense" });
+    }
+  });
+
+  app.delete("/api/expenses/:id", requireAuth, async (req, res) => {
+    try {
+      const existing = await storage.getExpense(req.params.id);
+      if (!existing) {
+        return res.status(404).json({ message: "Expense not found" });
+      }
+      const deleted = await storage.deleteExpense(req.params.id);
+      if (deleted) {
+        res.json({ message: "Expense deleted successfully" });
+      } else {
+        res.status(500).json({ message: "Failed to delete expense" });
+      }
+    } catch (error) {
+      res.status(500).json({ message: "Failed to delete expense" });
+    }
+  });
+
+  // ==================== MESSAGES ====================
+  app.get("/api/messages", requireAuth, async (req, res) => {
+    try {
+      const userId = req.session.userId;
+      if (!userId) {
+        return res.status(401).json({ message: "Not authenticated" });
+      }
+      const { type } = req.query;
+      const messages = await storage.getMessages(userId, type as 'inbox' | 'sent' | undefined);
+      res.json(messages);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch messages" });
+    }
+  });
+
+  app.get("/api/messages/:id", requireAuth, async (req, res) => {
+    try {
+      const message = await storage.getMessage(req.params.id);
+      if (!message) {
+        return res.status(404).json({ message: "Message not found" });
+      }
+      res.json(message);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch message" });
+    }
+  });
+
+  app.post("/api/messages", requireAuth, async (req, res) => {
+    try {
+      const userId = req.session.userId;
+      if (!userId) {
+        return res.status(401).json({ message: "Not authenticated" });
+      }
+      const messageData = {
+        ...req.body,
+        senderId: userId,
+        isRead: false,
+      };
+      const message = await storage.createMessage(messageData);
+      res.status(201).json(message);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to send message" });
+    }
+  });
+
+  app.put("/api/messages/:id/read", requireAuth, async (req, res) => {
+    try {
+      const message = await storage.markMessageAsRead(req.params.id);
+      if (!message) {
+        return res.status(404).json({ message: "Message not found" });
+      }
+      res.json(message);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to mark message as read" });
+    }
+  });
+
+  app.delete("/api/messages/:id", requireAuth, async (req, res) => {
+    try {
+      const existing = await storage.getMessage(req.params.id);
+      if (!existing) {
+        return res.status(404).json({ message: "Message not found" });
+      }
+      const deleted = await storage.deleteMessage(req.params.id);
+      if (deleted) {
+        res.json({ message: "Message deleted successfully" });
+      } else {
+        res.status(500).json({ message: "Failed to delete message" });
+      }
+    } catch (error) {
+      res.status(500).json({ message: "Failed to delete message" });
+    }
+  });
+
+  // ==================== REPORT CARDS ====================
+  app.get("/api/report-cards", requireAuth, async (req, res) => {
+    try {
+      const { examId, classId } = req.query;
+      const reportCards = await storage.getReportCards(
+        examId as string | undefined,
+        classId as string | undefined
+      );
+      res.json(reportCards);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch report cards" });
+    }
+  });
+
+  app.get("/api/report-cards/:id", requireAuth, async (req, res) => {
+    try {
+      const reportCard = await storage.getReportCard(req.params.id);
+      if (!reportCard) {
+        return res.status(404).json({ message: "Report card not found" });
+      }
+      res.json(reportCard);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch report card" });
+    }
+  });
+
+  app.post("/api/report-cards/generate", requireAuth, async (req, res) => {
+    try {
+      const { studentId, examId, classId, sectionId, bulkGenerate } = req.body;
+      const userId = req.session.userId;
+      
+      if (bulkGenerate) {
+        const students = await storage.getStudents();
+        const filteredStudents = students.filter(s => 
+          s.classId === classId && (!sectionId || s.sectionId === sectionId)
+        );
+        
+        const generatedCards = [];
+        for (const student of filteredStudents) {
+          const existing = await storage.getReportCardByStudentExam(student.id, examId);
+          if (existing) continue;
+          
+          const examMarks = await storage.getExamMarks(examId, classId);
+          const studentMarks = examMarks.filter(m => m.studentId === student.id);
+          
+          let totalObtained = 0;
+          let totalMax = 0;
+          const subjectWiseMarks: any[] = [];
+          
+          const allSubjects = await storage.getSubjects();
+          for (const mark of studentMarks) {
+            const subject = allSubjects.find(s => s.id === mark.subjectId);
+            totalObtained += parseFloat(mark.marksObtained || '0');
+            totalMax += parseFloat(mark.maxMarks || '100');
+            subjectWiseMarks.push({
+              subjectId: mark.subjectId,
+              subjectName: subject?.name || 'Unknown',
+              marksObtained: mark.marksObtained,
+              maxMarks: mark.maxMarks,
+              grade: mark.grade,
+            });
+          }
+          
+          const percentage = totalMax > 0 ? (totalObtained / totalMax) * 100 : 0;
+          let grade = 'F';
+          if (percentage >= 90) grade = 'A+';
+          else if (percentage >= 80) grade = 'A';
+          else if (percentage >= 70) grade = 'B+';
+          else if (percentage >= 60) grade = 'B';
+          else if (percentage >= 50) grade = 'C';
+          else if (percentage >= 40) grade = 'D';
+          
+          const reportCard = await storage.createReportCard({
+            studentId: student.id,
+            examId,
+            classId,
+            sectionId: student.sectionId,
+            totalMarks: totalMax.toString(),
+            obtainedMarks: totalObtained.toString(),
+            percentage: percentage.toFixed(2),
+            grade,
+            subjectWiseMarks,
+            generatedBy: userId,
+          });
+          
+          generatedCards.push(reportCard);
+        }
+        
+        res.status(201).json({ message: `Generated ${generatedCards.length} report cards`, reportCards: generatedCards });
+      } else {
+        const existing = await storage.getReportCardByStudentExam(studentId, examId);
+        if (existing) {
+          return res.status(400).json({ message: "Report card already exists for this student and exam" });
+        }
+        
+        const examMarks = await storage.getExamMarks(examId, classId);
+        const studentMarks = examMarks.filter(m => m.studentId === studentId);
+        
+        let totalObtained = 0;
+        let totalMax = 0;
+        const subjectWiseMarks: any[] = [];
+        
+        const allSubjects = await storage.getSubjects();
+        for (const mark of studentMarks) {
+          const subject = allSubjects.find(s => s.id === mark.subjectId);
+          totalObtained += parseFloat(mark.marksObtained || '0');
+          totalMax += parseFloat(mark.maxMarks || '100');
+          subjectWiseMarks.push({
+            subjectId: mark.subjectId,
+            subjectName: subject?.name || 'Unknown',
+            marksObtained: mark.marksObtained,
+            maxMarks: mark.maxMarks,
+            grade: mark.grade,
+          });
+        }
+        
+        const percentage = totalMax > 0 ? (totalObtained / totalMax) * 100 : 0;
+        let grade = 'F';
+        if (percentage >= 90) grade = 'A+';
+        else if (percentage >= 80) grade = 'A';
+        else if (percentage >= 70) grade = 'B+';
+        else if (percentage >= 60) grade = 'B';
+        else if (percentage >= 50) grade = 'C';
+        else if (percentage >= 40) grade = 'D';
+        
+        const student = await storage.getStudent(studentId);
+        
+        const reportCard = await storage.createReportCard({
+          studentId,
+          examId,
+          classId,
+          sectionId: student?.sectionId,
+          totalMarks: totalMax.toString(),
+          obtainedMarks: totalObtained.toString(),
+          percentage: percentage.toFixed(2),
+          grade,
+          subjectWiseMarks,
+          generatedBy: userId,
+        });
+        
+        res.status(201).json(reportCard);
+      }
+    } catch (error) {
+      console.error("Report card generation error:", error);
+      res.status(500).json({ message: "Failed to generate report card" });
+    }
+  });
+
+  app.delete("/api/report-cards/:id", requireAuth, async (req, res) => {
+    try {
+      const existing = await storage.getReportCard(req.params.id);
+      if (!existing) {
+        return res.status(404).json({ message: "Report card not found" });
+      }
+      const deleted = await storage.deleteReportCard(req.params.id);
+      if (deleted) {
+        res.json({ message: "Report card deleted successfully" });
+      } else {
+        res.status(500).json({ message: "Failed to delete report card" });
+      }
+    } catch (error) {
+      res.status(500).json({ message: "Failed to delete report card" });
+    }
+  });
+
   // ==================== DASHBOARD ====================
   app.get("/api/dashboard/admin", requireAuth, async (req, res) => {
     try {

@@ -29,7 +29,11 @@ import {
   type HostelAllocation, type InsertHostelAllocation,
   type Certificate, type InsertCertificate,
   type ParentStudent, type InsertParentStudent,
-  users, students, classes, subjects, sections, attendance, feeTransactions, feeAllotments, feeTypes, feeGroups, feeMasters, feeDiscounts, aiSettings, notices, classSubjects, timetables, exams, examMarks, libraryBooks, libraryMembers, libraryIssues, homework, transportVehicles, transportRoutes, transportStops, hostels, hostelRooms, hostelAllocations, certificates, parentStudents
+  type Income, type InsertIncome,
+  type Expense, type InsertExpense,
+  type Message, type InsertMessage,
+  type ReportCard, type InsertReportCard,
+  users, students, classes, subjects, sections, attendance, feeTransactions, feeAllotments, feeTypes, feeGroups, feeMasters, feeDiscounts, aiSettings, notices, classSubjects, timetables, exams, examMarks, libraryBooks, libraryMembers, libraryIssues, homework, transportVehicles, transportRoutes, transportStops, hostels, hostelRooms, hostelAllocations, certificates, parentStudents, income, expenses, messages, reportCards
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, sql, gte, lte } from "drizzle-orm";
@@ -224,6 +228,31 @@ export interface IStorage {
   getParentStudents(parentId: string): Promise<ParentStudent[]>;
   getStudentsByParentId(parentId: string): Promise<Student[]>;
   createParentStudent(link: InsertParentStudent): Promise<ParentStudent>;
+  
+  getIncomeEntries(category?: string, dateFrom?: string, dateTo?: string): Promise<Income[]>;
+  getIncomeEntry(id: string): Promise<Income | undefined>;
+  createIncomeEntry(entry: InsertIncome): Promise<Income>;
+  updateIncomeEntry(id: string, entry: Partial<InsertIncome>): Promise<Income | undefined>;
+  deleteIncomeEntry(id: string): Promise<boolean>;
+  
+  getExpenses(category?: string, dateFrom?: string, dateTo?: string): Promise<Expense[]>;
+  getExpense(id: string): Promise<Expense | undefined>;
+  createExpense(expense: InsertExpense): Promise<Expense>;
+  updateExpense(id: string, expense: Partial<InsertExpense>): Promise<Expense | undefined>;
+  deleteExpense(id: string): Promise<boolean>;
+  
+  getMessages(userId: string, type?: 'inbox' | 'sent'): Promise<Message[]>;
+  getMessage(id: string): Promise<Message | undefined>;
+  createMessage(message: InsertMessage): Promise<Message>;
+  markMessageAsRead(id: string): Promise<Message | undefined>;
+  deleteMessage(id: string): Promise<boolean>;
+  getUsers(): Promise<User[]>;
+  
+  getReportCards(examId?: string, classId?: string): Promise<ReportCard[]>;
+  getReportCard(id: string): Promise<ReportCard | undefined>;
+  getReportCardByStudentExam(studentId: string, examId: string): Promise<ReportCard | undefined>;
+  createReportCard(reportCard: InsertReportCard): Promise<ReportCard>;
+  deleteReportCard(id: string): Promise<boolean>;
 }
 
 export class DrizzleStorage implements IStorage {
@@ -1120,6 +1149,141 @@ export class DrizzleStorage implements IStorage {
   async createParentStudent(link: InsertParentStudent): Promise<ParentStudent> {
     const result = await db.insert(parentStudents).values(link).returning();
     return result[0];
+  }
+
+  async getIncomeEntries(category?: string, dateFrom?: string, dateTo?: string): Promise<Income[]> {
+    const conditions = [];
+    if (category) conditions.push(eq(income.category, category));
+    if (dateFrom) conditions.push(sql`${income.incomeDate} >= ${dateFrom}`);
+    if (dateTo) conditions.push(sql`${income.incomeDate} <= ${dateTo}`);
+    
+    if (conditions.length > 0) {
+      return db.select().from(income).where(and(...conditions));
+    }
+    return db.select().from(income);
+  }
+
+  async getIncomeEntry(id: string): Promise<Income | undefined> {
+    const result = await db.select().from(income).where(eq(income.id, id)).limit(1);
+    return result[0];
+  }
+
+  async createIncomeEntry(entry: InsertIncome): Promise<Income> {
+    const result = await db.insert(income).values(entry).returning();
+    return result[0];
+  }
+
+  async updateIncomeEntry(id: string, entry: Partial<InsertIncome>): Promise<Income | undefined> {
+    const result = await db.update(income).set(entry).where(eq(income.id, id)).returning();
+    return result[0];
+  }
+
+  async deleteIncomeEntry(id: string): Promise<boolean> {
+    const result = await db.delete(income).where(eq(income.id, id)).returning();
+    return result.length > 0;
+  }
+
+  async getExpenses(category?: string, dateFrom?: string, dateTo?: string): Promise<Expense[]> {
+    const conditions = [];
+    if (category) conditions.push(eq(expenses.category, category));
+    if (dateFrom) conditions.push(sql`${expenses.expenseDate} >= ${dateFrom}`);
+    if (dateTo) conditions.push(sql`${expenses.expenseDate} <= ${dateTo}`);
+    
+    if (conditions.length > 0) {
+      return db.select().from(expenses).where(and(...conditions));
+    }
+    return db.select().from(expenses);
+  }
+
+  async getExpense(id: string): Promise<Expense | undefined> {
+    const result = await db.select().from(expenses).where(eq(expenses.id, id)).limit(1);
+    return result[0];
+  }
+
+  async createExpense(expense: InsertExpense): Promise<Expense> {
+    const result = await db.insert(expenses).values(expense).returning();
+    return result[0];
+  }
+
+  async updateExpense(id: string, expense: Partial<InsertExpense>): Promise<Expense | undefined> {
+    const result = await db.update(expenses).set(expense).where(eq(expenses.id, id)).returning();
+    return result[0];
+  }
+
+  async deleteExpense(id: string): Promise<boolean> {
+    const result = await db.delete(expenses).where(eq(expenses.id, id)).returning();
+    return result.length > 0;
+  }
+
+  async getMessages(userId: string, type?: 'inbox' | 'sent'): Promise<Message[]> {
+    if (type === 'inbox') {
+      return db.select().from(messages).where(eq(messages.receiverId, userId));
+    } else if (type === 'sent') {
+      return db.select().from(messages).where(eq(messages.senderId, userId));
+    }
+    return db.select().from(messages).where(
+      sql`${messages.senderId} = ${userId} OR ${messages.receiverId} = ${userId}`
+    );
+  }
+
+  async getMessage(id: string): Promise<Message | undefined> {
+    const result = await db.select().from(messages).where(eq(messages.id, id)).limit(1);
+    return result[0];
+  }
+
+  async createMessage(message: InsertMessage): Promise<Message> {
+    const result = await db.insert(messages).values(message).returning();
+    return result[0];
+  }
+
+  async markMessageAsRead(id: string): Promise<Message | undefined> {
+    const result = await db.update(messages)
+      .set({ isRead: true, readAt: new Date() })
+      .where(eq(messages.id, id))
+      .returning();
+    return result[0];
+  }
+
+  async deleteMessage(id: string): Promise<boolean> {
+    const result = await db.delete(messages).where(eq(messages.id, id)).returning();
+    return result.length > 0;
+  }
+
+  async getUsers(): Promise<User[]> {
+    return db.select().from(users);
+  }
+
+  async getReportCards(examId?: string, classId?: string): Promise<ReportCard[]> {
+    const conditions = [];
+    if (examId) conditions.push(eq(reportCards.examId, examId));
+    if (classId) conditions.push(eq(reportCards.classId, classId));
+    
+    if (conditions.length > 0) {
+      return db.select().from(reportCards).where(and(...conditions));
+    }
+    return db.select().from(reportCards);
+  }
+
+  async getReportCard(id: string): Promise<ReportCard | undefined> {
+    const result = await db.select().from(reportCards).where(eq(reportCards.id, id)).limit(1);
+    return result[0];
+  }
+
+  async getReportCardByStudentExam(studentId: string, examId: string): Promise<ReportCard | undefined> {
+    const result = await db.select().from(reportCards)
+      .where(and(eq(reportCards.studentId, studentId), eq(reportCards.examId, examId)))
+      .limit(1);
+    return result[0];
+  }
+
+  async createReportCard(reportCard: InsertReportCard): Promise<ReportCard> {
+    const result = await db.insert(reportCards).values(reportCard).returning();
+    return result[0];
+  }
+
+  async deleteReportCard(id: string): Promise<boolean> {
+    const result = await db.delete(reportCards).where(eq(reportCards.id, id)).returning();
+    return result.length > 0;
   }
 }
 

@@ -40,6 +40,15 @@ import MyFeesPage from "@/pages/MyFeesPage";
 import MyChildrenPage from "@/pages/MyChildrenPage";
 import ParentResultsPage from "@/pages/ParentResultsPage";
 import PaymentsPage from "@/pages/PaymentsPage";
+import CollectFeesPage from "@/pages/CollectFeesPage";
+import FeeReportsPage from "@/pages/FeeReportsPage";
+import IncomePage from "@/pages/IncomePage";
+import TransactionsPage from "@/pages/TransactionsPage";
+import BalanceReportPage from "@/pages/BalanceReportPage";
+import BooksPage from "@/pages/BooksPage";
+import MembersPage from "@/pages/MembersPage";
+import IssueReturnPage from "@/pages/IssueReturnPage";
+import LibraryReportsPage from "@/pages/LibraryReportsPage";
 import NotFound from "@/pages/not-found";
 
 function ProtectedRoute({ component: Component }: { component: React.ComponentType }) {
@@ -288,6 +297,51 @@ function Router() {
       <Route path="/payments">
         <AuthenticatedLayout>
           <PaymentsPage />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/collect-fees">
+        <AuthenticatedLayout>
+          <CollectFeesPage />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/fee-reports">
+        <AuthenticatedLayout>
+          <FeeReportsPage />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/income">
+        <AuthenticatedLayout>
+          <IncomePage />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/transactions">
+        <AuthenticatedLayout>
+          <TransactionsPage />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/balance-report">
+        <AuthenticatedLayout>
+          <BalanceReportPage />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/books">
+        <AuthenticatedLayout>
+          <BooksPage />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/members">
+        <AuthenticatedLayout>
+          <MembersPage />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/issue-return">
+        <AuthenticatedLayout>
+          <IssueReturnPage />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/library-reports">
+        <AuthenticatedLayout>
+          <LibraryReportsPage />
         </AuthenticatedLayout>
       </Route>
       <Route path="/reports">
