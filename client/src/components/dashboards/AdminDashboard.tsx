@@ -11,11 +11,9 @@ import {
   IndianRupee,
   ClipboardCheck,
   BookOpen,
-  AlertCircle,
   TrendingUp,
   Calendar,
   Bell,
-  Bus,
   Library,
   Plus,
 } from "lucide-react";
@@ -23,15 +21,12 @@ import { Link } from "wouter";
 
 interface DashboardStats {
   totalStudents: number;
-  totalTeachers: number;
-  totalStaff: number;
+  activeStudents: number;
+  totalClasses: number;
+  totalSubjects: number;
   attendancePercentage: number;
   feeCollected: number;
   feePending: number;
-  totalBooks: number;
-  booksIssued: number;
-  transportStudents: number;
-  hostelStudents: number;
   recentNotices: Array<{ id: string; title: string; date: string }>;
   upcomingEvents: Array<{ id: string; title: string; date: string }>;
 }
@@ -45,27 +40,16 @@ export function AdminDashboard() {
     return <DashboardSkeleton />;
   }
 
-  const demoStats: DashboardStats = stats || {
-    totalStudents: 2456,
-    totalTeachers: 85,
-    totalStaff: 42,
-    attendancePercentage: 94.5,
-    feeCollected: 4567890,
-    feePending: 1234567,
-    totalBooks: 12500,
-    booksIssued: 456,
-    transportStudents: 890,
-    hostelStudents: 234,
-    recentNotices: [
-      { id: "1", title: "Annual Day Celebration - 15th March", date: "2024-03-01" },
-      { id: "2", title: "Parent Teacher Meeting Schedule", date: "2024-02-28" },
-      { id: "3", title: "Winter Vacation Notice", date: "2024-02-25" },
-    ],
-    upcomingEvents: [
-      { id: "1", title: "Half Yearly Exams Begin", date: "2024-03-10" },
-      { id: "2", title: "Science Exhibition", date: "2024-03-15" },
-      { id: "3", title: "Sports Day", date: "2024-03-20" },
-    ],
+  const dashboardData: DashboardStats = stats || {
+    totalStudents: 0,
+    activeStudents: 0,
+    totalClasses: 0,
+    totalSubjects: 0,
+    attendancePercentage: 0,
+    feeCollected: 0,
+    feePending: 0,
+    recentNotices: [],
+    upcomingEvents: [],
   };
 
   return (
@@ -73,33 +57,30 @@ export function AdminDashboard() {
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <StatCard
           title="Total Students"
-          value={formatIndianNumber(demoStats.totalStudents)}
+          value={formatIndianNumber(dashboardData.totalStudents)}
           icon={GraduationCap}
-          description="Active enrollments"
-          trend={{ value: 5.2, isPositive: true }}
+          description={`${dashboardData.activeStudents} active`}
           iconClassName="bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400"
         />
         <StatCard
-          title="Teaching Staff"
-          value={demoStats.totalTeachers}
-          icon={Users}
-          description={`+ ${demoStats.totalStaff} non-teaching`}
+          title="Classes"
+          value={dashboardData.totalClasses}
+          icon={BookOpen}
+          description={`${dashboardData.totalSubjects} subjects`}
           iconClassName="bg-green-100 text-green-600 dark:bg-green-900/30 dark:text-green-400"
         />
         <StatCard
           title="Today's Attendance"
-          value={`${demoStats.attendancePercentage}%`}
+          value={`${dashboardData.attendancePercentage}%`}
           icon={ClipboardCheck}
           description="Present students"
-          trend={{ value: 2.1, isPositive: true }}
           iconClassName="bg-purple-100 text-purple-600 dark:bg-purple-900/30 dark:text-purple-400"
         />
         <StatCard
           title="Fee Collection"
-          value={formatIndianCurrency(demoStats.feeCollected)}
+          value={formatIndianCurrency(dashboardData.feeCollected)}
           icon={IndianRupee}
           description="This academic year"
-          trend={{ value: 12.5, isPositive: true }}
           iconClassName="bg-orange-100 text-orange-600 dark:bg-orange-900/30 dark:text-orange-400"
         />
       </div>
@@ -122,11 +103,15 @@ export function AdminDashboard() {
               <div className="flex items-center justify-between text-sm">
                 <span className="text-muted-foreground">Collection Progress</span>
                 <span className="font-medium">
-                  {Math.round((demoStats.feeCollected / (demoStats.feeCollected + demoStats.feePending)) * 100)}%
+                  {dashboardData.feeCollected + dashboardData.feePending > 0 
+                    ? Math.round((dashboardData.feeCollected / (dashboardData.feeCollected + dashboardData.feePending)) * 100) 
+                    : 0}%
                 </span>
               </div>
               <Progress 
-                value={(demoStats.feeCollected / (demoStats.feeCollected + demoStats.feePending)) * 100} 
+                value={dashboardData.feeCollected + dashboardData.feePending > 0 
+                  ? (dashboardData.feeCollected / (dashboardData.feeCollected + dashboardData.feePending)) * 100 
+                  : 0} 
                 className="h-2"
               />
             </div>
@@ -134,13 +119,13 @@ export function AdminDashboard() {
               <div className="rounded-lg bg-green-50 dark:bg-green-900/20 p-4">
                 <p className="text-sm text-muted-foreground">Collected</p>
                 <p className="text-xl font-bold text-green-600 dark:text-green-400 font-mono">
-                  {formatIndianCurrency(demoStats.feeCollected)}
+                  {formatIndianCurrency(dashboardData.feeCollected)}
                 </p>
               </div>
               <div className="rounded-lg bg-red-50 dark:bg-red-900/20 p-4">
                 <p className="text-sm text-muted-foreground">Pending</p>
                 <p className="text-xl font-bold text-red-600 dark:text-red-400 font-mono">
-                  {formatIndianCurrency(demoStats.feePending)}
+                  {formatIndianCurrency(dashboardData.feePending)}
                 </p>
               </div>
             </div>
@@ -156,19 +141,23 @@ export function AdminDashboard() {
           </CardHeader>
           <CardContent>
             <div className="space-y-3">
-              {demoStats.recentNotices.map((notice) => (
-                <div key={notice.id} className="flex items-start gap-3 p-2 rounded-lg hover-elevate cursor-pointer">
-                  <div className="h-2 w-2 mt-2 rounded-full bg-primary shrink-0" />
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium truncate">{notice.title}</p>
-                    <p className="text-xs text-muted-foreground">{notice.date}</p>
+              {dashboardData.recentNotices.length > 0 ? (
+                dashboardData.recentNotices.map((notice) => (
+                  <div key={notice.id} className="flex items-start gap-3 p-2 rounded-lg hover-elevate cursor-pointer">
+                    <div className="h-2 w-2 mt-2 rounded-full bg-primary shrink-0" />
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium truncate">{notice.title}</p>
+                      <p className="text-xs text-muted-foreground">{notice.date}</p>
+                    </div>
                   </div>
-                </div>
-              ))}
+                ))
+              ) : (
+                <p className="text-sm text-muted-foreground text-center py-4">No notices yet</p>
+              )}
             </div>
             <Link href="/notices">
               <Button variant="ghost" className="w-full mt-3" size="sm">
-                View All Notices
+                Add Notice
               </Button>
             </Link>
           </CardContent>
@@ -180,11 +169,11 @@ export function AdminDashboard() {
           <CardContent className="p-4">
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-md bg-blue-100 dark:bg-blue-900/30">
-                <Library className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+                <GraduationCap className="h-5 w-5 text-blue-600 dark:text-blue-400" />
               </div>
               <div>
-                <p className="text-sm text-muted-foreground">Library</p>
-                <p className="text-lg font-semibold">{demoStats.booksIssued} issued</p>
+                <p className="text-sm text-muted-foreground">Active Students</p>
+                <p className="text-lg font-semibold">{dashboardData.activeStudents}</p>
               </div>
             </div>
           </CardContent>
@@ -194,11 +183,11 @@ export function AdminDashboard() {
           <CardContent className="p-4">
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-md bg-green-100 dark:bg-green-900/30">
-                <Bus className="h-5 w-5 text-green-600 dark:text-green-400" />
+                <BookOpen className="h-5 w-5 text-green-600 dark:text-green-400" />
               </div>
               <div>
-                <p className="text-sm text-muted-foreground">Transport</p>
-                <p className="text-lg font-semibold">{demoStats.transportStudents} students</p>
+                <p className="text-sm text-muted-foreground">Classes</p>
+                <p className="text-lg font-semibold">{dashboardData.totalClasses}</p>
               </div>
             </div>
           </CardContent>
@@ -208,11 +197,11 @@ export function AdminDashboard() {
           <CardContent className="p-4">
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-md bg-purple-100 dark:bg-purple-900/30">
-                <BookOpen className="h-5 w-5 text-purple-600 dark:text-purple-400" />
+                <Library className="h-5 w-5 text-purple-600 dark:text-purple-400" />
               </div>
               <div>
-                <p className="text-sm text-muted-foreground">Total Books</p>
-                <p className="text-lg font-semibold">{formatIndianNumber(demoStats.totalBooks)}</p>
+                <p className="text-sm text-muted-foreground">Subjects</p>
+                <p className="text-lg font-semibold">{dashboardData.totalSubjects}</p>
               </div>
             </div>
           </CardContent>
@@ -222,11 +211,11 @@ export function AdminDashboard() {
           <CardContent className="p-4">
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-md bg-orange-100 dark:bg-orange-900/30">
-                <Users className="h-5 w-5 text-orange-600 dark:text-orange-400" />
+                <IndianRupee className="h-5 w-5 text-orange-600 dark:text-orange-400" />
               </div>
               <div>
-                <p className="text-sm text-muted-foreground">Hostel</p>
-                <p className="text-lg font-semibold">{demoStats.hostelStudents} students</p>
+                <p className="text-sm text-muted-foreground">Pending Fees</p>
+                <p className="text-lg font-semibold">{formatIndianCurrency(dashboardData.feePending)}</p>
               </div>
             </div>
           </CardContent>
@@ -243,7 +232,7 @@ export function AdminDashboard() {
           </CardHeader>
           <CardContent>
             <div className="space-y-3">
-              {demoStats.upcomingEvents.map((event) => (
+              {dashboardData.upcomingEvents.map((event) => (
                 <div key={event.id} className="flex items-center justify-between p-3 rounded-lg bg-muted/50">
                   <div className="flex items-center gap-3">
                     <div className="flex h-10 w-10 items-center justify-center rounded-md bg-primary/10 text-primary font-semibold text-sm">

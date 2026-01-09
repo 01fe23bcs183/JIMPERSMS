@@ -2,7 +2,7 @@ import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "http";
 import session from "express-session";
 import { storage } from "./storage";
-import { loginSchema, insertStudentSchema, insertAttendanceSchema, insertFeeTransactionSchema } from "@shared/schema";
+import { loginSchema, insertStudentSchema, insertAttendanceSchema, insertFeeTransactionSchema, insertClassSchema, insertSectionSchema, insertSubjectSchema, insertClassSubjectSchema, insertTimetableSchema } from "@shared/schema";
 import { z } from "zod";
 import OpenAI from "openai";
 
@@ -172,6 +172,67 @@ export async function registerRoutes(
     }
   });
 
+  app.get("/api/classes/:id", requireAuth, async (req, res) => {
+    try {
+      const classData = await storage.getClass(req.params.id);
+      if (!classData) {
+        return res.status(404).json({ message: "Class not found" });
+      }
+      res.json(classData);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch class" });
+    }
+  });
+
+  app.post("/api/classes", requireAuth, async (req, res) => {
+    try {
+      const validatedData = insertClassSchema.parse(req.body);
+      const newClass = await storage.createClass(validatedData);
+      res.status(201).json(newClass);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to create class" });
+    }
+  });
+
+  app.put("/api/classes/:id", requireAuth, async (req, res) => {
+    try {
+      const existingClass = await storage.getClass(req.params.id);
+      if (!existingClass) {
+        return res.status(404).json({ message: "Class not found" });
+      }
+
+      const validatedData = insertClassSchema.partial().parse(req.body);
+      const updatedClass = await storage.updateClass(req.params.id, validatedData);
+      res.json(updatedClass);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to update class" });
+    }
+  });
+
+  app.delete("/api/classes/:id", requireAuth, async (req, res) => {
+    try {
+      const existingClass = await storage.getClass(req.params.id);
+      if (!existingClass) {
+        return res.status(404).json({ message: "Class not found" });
+      }
+
+      const deleted = await storage.deleteClass(req.params.id);
+      if (deleted) {
+        res.json({ message: "Class deleted successfully" });
+      } else {
+        res.status(500).json({ message: "Failed to delete class" });
+      }
+    } catch (error) {
+      res.status(500).json({ message: "Failed to delete class" });
+    }
+  });
+
   app.get("/api/sections", requireAuth, async (req, res) => {
     try {
       const classId = req.query.classId as string | undefined;
@@ -182,12 +243,171 @@ export async function registerRoutes(
     }
   });
 
+  app.get("/api/sections/:id", requireAuth, async (req, res) => {
+    try {
+      const section = await storage.getSection(req.params.id);
+      if (!section) {
+        return res.status(404).json({ message: "Section not found" });
+      }
+      res.json(section);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch section" });
+    }
+  });
+
+  app.post("/api/sections", requireAuth, async (req, res) => {
+    try {
+      const validatedData = insertSectionSchema.parse(req.body);
+      const newSection = await storage.createSection(validatedData);
+      res.status(201).json(newSection);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to create section" });
+    }
+  });
+
+  app.put("/api/sections/:id", requireAuth, async (req, res) => {
+    try {
+      const existingSection = await storage.getSection(req.params.id);
+      if (!existingSection) {
+        return res.status(404).json({ message: "Section not found" });
+      }
+
+      const validatedData = insertSectionSchema.partial().parse(req.body);
+      const updatedSection = await storage.updateSection(req.params.id, validatedData);
+      res.json(updatedSection);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to update section" });
+    }
+  });
+
+  app.delete("/api/sections/:id", requireAuth, async (req, res) => {
+    try {
+      const existingSection = await storage.getSection(req.params.id);
+      if (!existingSection) {
+        return res.status(404).json({ message: "Section not found" });
+      }
+
+      const deleted = await storage.deleteSection(req.params.id);
+      if (deleted) {
+        res.json({ message: "Section deleted successfully" });
+      } else {
+        res.status(500).json({ message: "Failed to delete section" });
+      }
+    } catch (error) {
+      res.status(500).json({ message: "Failed to delete section" });
+    }
+  });
+
   app.get("/api/subjects", requireAuth, async (req, res) => {
     try {
       const subjects = await storage.getSubjects();
       res.json(subjects);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch subjects" });
+    }
+  });
+
+  app.get("/api/subjects/:id", requireAuth, async (req, res) => {
+    try {
+      const subject = await storage.getSubject(req.params.id);
+      if (!subject) {
+        return res.status(404).json({ message: "Subject not found" });
+      }
+      res.json(subject);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch subject" });
+    }
+  });
+
+  app.post("/api/subjects", requireAuth, async (req, res) => {
+    try {
+      const validatedData = insertSubjectSchema.parse(req.body);
+      const subject = await storage.createSubject(validatedData);
+      res.status(201).json(subject);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to create subject" });
+    }
+  });
+
+  app.put("/api/subjects/:id", requireAuth, async (req, res) => {
+    try {
+      const existingSubject = await storage.getSubject(req.params.id);
+      if (!existingSubject) {
+        return res.status(404).json({ message: "Subject not found" });
+      }
+
+      const validatedData = insertSubjectSchema.partial().parse(req.body);
+      const subject = await storage.updateSubject(req.params.id, validatedData);
+      res.json(subject);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to update subject" });
+    }
+  });
+
+  app.delete("/api/subjects/:id", requireAuth, async (req, res) => {
+    try {
+      const existingSubject = await storage.getSubject(req.params.id);
+      if (!existingSubject) {
+        return res.status(404).json({ message: "Subject not found" });
+      }
+
+      const deleted = await storage.deleteSubject(req.params.id);
+      if (deleted) {
+        res.json({ message: "Subject deleted successfully" });
+      } else {
+        res.status(500).json({ message: "Failed to delete subject" });
+      }
+    } catch (error) {
+      res.status(500).json({ message: "Failed to delete subject" });
+    }
+  });
+
+  // ==================== CLASS-SUBJECTS ====================
+  app.get("/api/class-subjects", requireAuth, async (req, res) => {
+    try {
+      const classId = req.query.classId as string | undefined;
+      const classSubjects = await storage.getClassSubjects(classId);
+      res.json(classSubjects);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch class subjects" });
+    }
+  });
+
+  app.post("/api/class-subjects", requireAuth, async (req, res) => {
+    try {
+      const validatedData = insertClassSubjectSchema.parse(req.body);
+      const classSubject = await storage.createClassSubject(validatedData);
+      res.status(201).json(classSubject);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to assign subject to class" });
+    }
+  });
+
+  app.delete("/api/class-subjects/:id", requireAuth, async (req, res) => {
+    try {
+      const deleted = await storage.deleteClassSubject(req.params.id);
+      if (deleted) {
+        res.json({ message: "Subject removed from class successfully" });
+      } else {
+        res.status(404).json({ message: "Class subject mapping not found" });
+      }
+    } catch (error) {
+      res.status(500).json({ message: "Failed to remove subject from class" });
     }
   });
 
@@ -351,6 +571,129 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
     }
   });
 
+  // ==================== TIMETABLE ====================
+  app.get("/api/timetable", requireAuth, async (req, res) => {
+    try {
+      const { classId, sectionId } = req.query;
+      const timetable = await storage.getTimetable(
+        classId as string | undefined,
+        sectionId as string | undefined
+      );
+      res.json(timetable);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch timetable" });
+    }
+  });
+
+  app.get("/api/timetable/teacher/:teacherId", requireAuth, async (req, res) => {
+    try {
+      const timetable = await storage.getTimetableByTeacher(req.params.teacherId);
+      res.json(timetable);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch teacher's schedule" });
+    }
+  });
+
+  app.post("/api/timetable", requireAuth, async (req, res) => {
+    try {
+      const validatedData = insertTimetableSchema.parse(req.body);
+      
+      if (validatedData.teacherId) {
+        const existingSlots = await storage.getTimetable();
+        const conflict = existingSlots.find(slot => 
+          slot.teacherId === validatedData.teacherId &&
+          slot.dayOfWeek === validatedData.dayOfWeek &&
+          slot.startTime === validatedData.startTime
+        );
+        
+        if (conflict) {
+          return res.status(400).json({ 
+            message: "Teacher is already assigned to another class at this time",
+            conflict: true
+          });
+        }
+      }
+      
+      const slot = await storage.createTimetableSlot(validatedData);
+      res.status(201).json(slot);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to create timetable slot" });
+    }
+  });
+
+  app.put("/api/timetable/:id", requireAuth, async (req, res) => {
+    try {
+      const existingSlot = await storage.getTimetableSlot(req.params.id);
+      if (!existingSlot) {
+        return res.status(404).json({ message: "Timetable slot not found" });
+      }
+
+      const validatedData = insertTimetableSchema.partial().parse(req.body);
+      
+      if (validatedData.teacherId || validatedData.dayOfWeek !== undefined || validatedData.startTime) {
+        const checkTeacherId = validatedData.teacherId || existingSlot.teacherId;
+        const checkDayOfWeek = validatedData.dayOfWeek ?? existingSlot.dayOfWeek;
+        const checkStartTime = validatedData.startTime || existingSlot.startTime;
+        
+        if (checkTeacherId) {
+          const existingSlots = await storage.getTimetable();
+          const conflict = existingSlots.find(slot => 
+            slot.id !== req.params.id &&
+            slot.teacherId === checkTeacherId &&
+            slot.dayOfWeek === checkDayOfWeek &&
+            slot.startTime === checkStartTime
+          );
+          
+          if (conflict) {
+            return res.status(400).json({ 
+              message: "Teacher is already assigned to another class at this time",
+              conflict: true
+            });
+          }
+        }
+      }
+
+      const slot = await storage.updateTimetableSlot(req.params.id, validatedData);
+      res.json(slot);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to update timetable slot" });
+    }
+  });
+
+  app.delete("/api/timetable/:id", requireAuth, async (req, res) => {
+    try {
+      const existingSlot = await storage.getTimetableSlot(req.params.id);
+      if (!existingSlot) {
+        return res.status(404).json({ message: "Timetable slot not found" });
+      }
+
+      const deleted = await storage.deleteTimetableSlot(req.params.id);
+      if (deleted) {
+        res.json({ message: "Timetable slot deleted successfully" });
+      } else {
+        res.status(500).json({ message: "Failed to delete timetable slot" });
+      }
+    } catch (error) {
+      res.status(500).json({ message: "Failed to delete timetable slot" });
+    }
+  });
+
+  app.get("/api/teachers", requireAuth, async (req, res) => {
+    try {
+      const teachers = await storage.getTeachers();
+      const teachersWithoutPassword = teachers.map(({ password, ...teacher }) => teacher);
+      res.json(teachersWithoutPassword);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch teachers" });
+    }
+  });
+
   // ==================== DASHBOARD ====================
   app.get("/api/dashboard/admin", requireAuth, async (req, res) => {
     try {
@@ -363,8 +706,8 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
       const totalStudents = students.length;
       const activeStudents = students.filter(s => s.isActive).length;
       
-      const feeCollected = feeTransactions.reduce((sum, t) => sum + (t.amount || 0), 0);
-      const totalFeesDue = feeAllotments.reduce((sum, f) => sum + (f.totalAmount || 0), 0);
+      const feeCollected = feeTransactions.reduce((sum, t) => sum + (parseFloat(t.amountPaid) || 0), 0);
+      const totalFeesDue = feeAllotments.reduce((sum, f) => sum + (parseFloat(f.totalAmount) || 0), 0);
       const feePending = totalFeesDue - feeCollected;
       
       const today = new Date().toISOString().split('T')[0];

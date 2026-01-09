@@ -591,6 +591,8 @@ export const insertMessageSchema = createInsertSchema(messages).omit({ id: true,
 export const insertHomeworkSchema = createInsertSchema(homework).omit({ id: true, createdAt: true });
 export const insertAiSettingsSchema = createInsertSchema(aiSettings).omit({ id: true, createdAt: true, updatedAt: true });
 export const insertCertificateSchema = createInsertSchema(certificates).omit({ id: true, createdAt: true });
+export const insertClassSubjectSchema = createInsertSchema(classSubjects).omit({ id: true, createdAt: true });
+export const insertTimetableSchema = createInsertSchema(timetables).omit({ id: true, createdAt: true });
 
 // Types
 export type User = typeof users.$inferSelect;
@@ -641,6 +643,9 @@ export type HomeworkSubmission = typeof homeworkSubmissions.$inferSelect;
 export type StudyMaterial = typeof studyMaterials.$inferSelect;
 export type Expense = typeof expenses.$inferSelect;
 export type Income = typeof income.$inferSelect;
+export type ClassSubject = typeof classSubjects.$inferSelect;
+export type InsertClassSubject = z.infer<typeof insertClassSubjectSchema>;
+export type InsertTimetable = z.infer<typeof insertTimetableSchema>;
 
 // Additional schemas for forms
 export const loginSchema = z.object({

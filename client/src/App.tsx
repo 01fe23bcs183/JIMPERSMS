@@ -17,10 +17,13 @@ import { Input } from "@/components/ui/input";
 import LoginPage from "@/pages/LoginPage";
 import Dashboard from "@/pages/Dashboard";
 import StudentsPage from "@/pages/StudentsPage";
+import ClassesPage from "@/pages/ClassesPage";
+import SubjectsPage from "@/pages/SubjectsPage";
 import FeesPage from "@/pages/FeesPage";
 import AttendancePage from "@/pages/AttendancePage";
 import CertificatesPage from "@/pages/CertificatesPage";
 import AISettingsPage from "@/pages/AISettingsPage";
+import TimetablePage from "@/pages/TimetablePage";
 import NotFound from "@/pages/not-found";
 
 function ProtectedRoute({ component: Component }: { component: React.ComponentType }) {
@@ -158,17 +161,17 @@ function Router() {
       </Route>
       <Route path="/classes">
         <AuthenticatedLayout>
-          <PlaceholderPage title="Classes" description="Manage classes and sections" />
+          <ClassesPage />
         </AuthenticatedLayout>
       </Route>
       <Route path="/subjects">
         <AuthenticatedLayout>
-          <PlaceholderPage title="Subjects" description="Manage subjects and curriculum" />
+          <SubjectsPage />
         </AuthenticatedLayout>
       </Route>
       <Route path="/timetable">
         <AuthenticatedLayout>
-          <PlaceholderPage title="Timetable" description="Class timetable management" />
+          <TimetablePage />
         </AuthenticatedLayout>
       </Route>
       <Route path="/exams">

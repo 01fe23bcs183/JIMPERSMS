@@ -6,10 +6,12 @@ import {
   type Attendance, type InsertAttendance,
   type FeeTransaction, type InsertFeeTransaction,
   type FeeAllotment,
-  type Section,
+  type Section, type InsertSection,
   type AiSettings, type InsertAiSettings,
   type Notice, type InsertNotice,
-  users, students, classes, subjects, sections, attendance, feeTransactions, feeAllotments, aiSettings, notices
+  type ClassSubject, type InsertClassSubject,
+  type Timetable, type InsertTimetable,
+  users, students, classes, subjects, sections, attendance, feeTransactions, feeAllotments, aiSettings, notices, classSubjects, timetables
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and } from "drizzle-orm";
@@ -28,8 +30,26 @@ export interface IStorage {
   deleteStudent(id: string): Promise<boolean>;
   
   getClasses(): Promise<Class[]>;
+  getClass(id: string): Promise<Class | undefined>;
+  createClass(classData: InsertClass): Promise<Class>;
+  updateClass(id: string, classData: Partial<InsertClass>): Promise<Class | undefined>;
+  deleteClass(id: string): Promise<boolean>;
+  
   getSubjects(): Promise<Subject[]>;
+  getSubject(id: string): Promise<Subject | undefined>;
+  createSubject(subject: InsertSubject): Promise<Subject>;
+  updateSubject(id: string, subject: Partial<InsertSubject>): Promise<Subject | undefined>;
+  deleteSubject(id: string): Promise<boolean>;
+  
+  getClassSubjects(classId?: string): Promise<ClassSubject[]>;
+  createClassSubject(classSubject: InsertClassSubject): Promise<ClassSubject>;
+  deleteClassSubject(id: string): Promise<boolean>;
+  
   getSections(classId?: string): Promise<Section[]>;
+  getSection(id: string): Promise<Section | undefined>;
+  createSection(section: InsertSection): Promise<Section>;
+  updateSection(id: string, section: Partial<InsertSection>): Promise<Section | undefined>;
+  deleteSection(id: string): Promise<boolean>;
   
   getAiSettings(): Promise<AiSettings[]>;
   updateAiSettings(id: string, settings: Partial<AiSettings>): Promise<AiSettings | undefined>;
@@ -44,6 +64,14 @@ export interface IStorage {
   getFeeAllotments(studentId?: string, classId?: string): Promise<FeeAllotment[]>;
   getFeeTransactions(studentId?: string): Promise<FeeTransaction[]>;
   createFeeTransaction(transaction: InsertFeeTransaction): Promise<FeeTransaction>;
+  
+  getTimetable(classId?: string, sectionId?: string): Promise<Timetable[]>;
+  getTimetableByTeacher(teacherId: string): Promise<Timetable[]>;
+  getTimetableSlot(id: string): Promise<Timetable | undefined>;
+  createTimetableSlot(slot: InsertTimetable): Promise<Timetable>;
+  updateTimetableSlot(id: string, slot: Partial<InsertTimetable>): Promise<Timetable | undefined>;
+  deleteTimetableSlot(id: string): Promise<boolean>;
+  getTeachers(): Promise<User[]>;
 }
 
 export class DrizzleStorage implements IStorage {
@@ -101,8 +129,71 @@ export class DrizzleStorage implements IStorage {
     return db.select().from(classes);
   }
 
+  async getClass(id: string): Promise<Class | undefined> {
+    const result = await db.select().from(classes).where(eq(classes.id, id)).limit(1);
+    return result[0];
+  }
+
+  async createClass(classData: InsertClass): Promise<Class> {
+    const result = await db.insert(classes).values(classData).returning();
+    return result[0];
+  }
+
+  async updateClass(id: string, classData: Partial<InsertClass>): Promise<Class | undefined> {
+    const result = await db.update(classes)
+      .set(classData)
+      .where(eq(classes.id, id))
+      .returning();
+    return result[0];
+  }
+
+  async deleteClass(id: string): Promise<boolean> {
+    const result = await db.delete(classes).where(eq(classes.id, id)).returning();
+    return result.length > 0;
+  }
+
   async getSubjects(): Promise<Subject[]> {
     return db.select().from(subjects);
+  }
+
+  async getSubject(id: string): Promise<Subject | undefined> {
+    const result = await db.select().from(subjects).where(eq(subjects.id, id)).limit(1);
+    return result[0];
+  }
+
+  async createSubject(subjectData: InsertSubject): Promise<Subject> {
+    const result = await db.insert(subjects).values(subjectData).returning();
+    return result[0];
+  }
+
+  async updateSubject(id: string, subjectData: Partial<InsertSubject>): Promise<Subject | undefined> {
+    const result = await db.update(subjects)
+      .set(subjectData)
+      .where(eq(subjects.id, id))
+      .returning();
+    return result[0];
+  }
+
+  async deleteSubject(id: string): Promise<boolean> {
+    const result = await db.delete(subjects).where(eq(subjects.id, id)).returning();
+    return result.length > 0;
+  }
+
+  async getClassSubjects(classId?: string): Promise<ClassSubject[]> {
+    if (classId) {
+      return db.select().from(classSubjects).where(eq(classSubjects.classId, classId));
+    }
+    return db.select().from(classSubjects);
+  }
+
+  async createClassSubject(classSubjectData: InsertClassSubject): Promise<ClassSubject> {
+    const result = await db.insert(classSubjects).values(classSubjectData).returning();
+    return result[0];
+  }
+
+  async deleteClassSubject(id: string): Promise<boolean> {
+    const result = await db.delete(classSubjects).where(eq(classSubjects.id, id)).returning();
+    return result.length > 0;
   }
 
   async getSections(classId?: string): Promise<Section[]> {
@@ -110,6 +201,29 @@ export class DrizzleStorage implements IStorage {
       return db.select().from(sections).where(eq(sections.classId, classId));
     }
     return db.select().from(sections);
+  }
+
+  async getSection(id: string): Promise<Section | undefined> {
+    const result = await db.select().from(sections).where(eq(sections.id, id)).limit(1);
+    return result[0];
+  }
+
+  async createSection(sectionData: InsertSection): Promise<Section> {
+    const result = await db.insert(sections).values(sectionData).returning();
+    return result[0];
+  }
+
+  async updateSection(id: string, sectionData: Partial<InsertSection>): Promise<Section | undefined> {
+    const result = await db.update(sections)
+      .set(sectionData)
+      .where(eq(sections.id, id))
+      .returning();
+    return result[0];
+  }
+
+  async deleteSection(id: string): Promise<boolean> {
+    const result = await db.delete(sections).where(eq(sections.id, id)).returning();
+    return result.length > 0;
   }
 
   async getAiSettings(): Promise<AiSettings[]> {
@@ -182,6 +296,48 @@ export class DrizzleStorage implements IStorage {
   async createFeeTransaction(transaction: InsertFeeTransaction): Promise<FeeTransaction> {
     const result = await db.insert(feeTransactions).values(transaction).returning();
     return result[0];
+  }
+
+  async getTimetable(classId?: string, sectionId?: string): Promise<Timetable[]> {
+    const conditions = [];
+    if (classId) conditions.push(eq(timetables.classId, classId));
+    if (sectionId) conditions.push(eq(timetables.sectionId, sectionId));
+    
+    if (conditions.length > 0) {
+      return db.select().from(timetables).where(and(...conditions));
+    }
+    return db.select().from(timetables);
+  }
+
+  async getTimetableByTeacher(teacherId: string): Promise<Timetable[]> {
+    return db.select().from(timetables).where(eq(timetables.teacherId, teacherId));
+  }
+
+  async getTimetableSlot(id: string): Promise<Timetable | undefined> {
+    const result = await db.select().from(timetables).where(eq(timetables.id, id)).limit(1);
+    return result[0];
+  }
+
+  async createTimetableSlot(slot: InsertTimetable): Promise<Timetable> {
+    const result = await db.insert(timetables).values(slot).returning();
+    return result[0];
+  }
+
+  async updateTimetableSlot(id: string, slot: Partial<InsertTimetable>): Promise<Timetable | undefined> {
+    const result = await db.update(timetables)
+      .set(slot)
+      .where(eq(timetables.id, id))
+      .returning();
+    return result[0];
+  }
+
+  async deleteTimetableSlot(id: string): Promise<boolean> {
+    const result = await db.delete(timetables).where(eq(timetables.id, id)).returning();
+    return result.length > 0;
+  }
+
+  async getTeachers(): Promise<User[]> {
+    return db.select().from(users).where(eq(users.role, 'teacher'));
   }
 }
 
