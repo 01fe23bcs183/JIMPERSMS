@@ -152,7 +152,7 @@ function OverviewTab() {
   });
 
   const { data: allocations, isLoading: allocationsLoading } = useQuery<HostelAllocation[]>({
-    queryKey: ["/api/hostel/allocations", { isActive: "true" }],
+    queryKey: ["/api/hostel/allocations?isActive=true"],
   });
 
   const { data: hostels } = useQuery<Hostel[]>({
@@ -301,7 +301,7 @@ function RoomsTab() {
   });
 
   const { data: allocations } = useQuery<HostelAllocation[]>({
-    queryKey: ["/api/hostel/allocations", { isActive: "true" }],
+    queryKey: ["/api/hostel/allocations?isActive=true"],
   });
 
   const { data: hostels } = useQuery<Hostel[]>({
