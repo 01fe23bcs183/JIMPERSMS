@@ -4,6 +4,11 @@
 A comprehensive AI-powered school management system built for Indian schools, supporting CBSE, ICSE, and State Board curricula. The system includes 12 AI-powered features, multiple Indian payment gateway integrations, and automated certificate/receipt generation.
 
 ## Recent Changes
+- **2026-01-09**: PostgreSQL database integration with Drizzle ORM (replacing in-memory storage)
+- Full CRUD API for students with Zod validation
+- Dynamic class/section dropdowns with actual database UUIDs
+- Batch attendance marking and fee collection endpoints
+- Database seeding with demo users, classes, sections, subjects, and students
 - **2024-03-01**: Initial project setup with complete schema (40+ tables), authentication system, and role-based dashboards
 - Added 6 user roles: Admin, Teacher, Student, Parent, Accountant, Librarian
 - Implemented role-specific navigation and dashboards
@@ -64,18 +69,41 @@ A comprehensive AI-powered school management system built for Indian schools, su
 | Librarian  | librarian  | librarian123  |
 
 ## API Endpoints
+### Authentication
 - `POST /api/auth/login` - User login
 - `POST /api/auth/logout` - User logout
 - `GET /api/auth/me` - Get current user
-- `GET /api/students` - List students
+
+### Students CRUD
+- `GET /api/students` - List all students
+- `GET /api/students/:id` - Get student by ID
+- `POST /api/students` - Create new student
+- `PUT /api/students/:id` - Update student
+- `DELETE /api/students/:id` - Delete student
+
+### Academics
 - `GET /api/classes` - List classes
+- `GET /api/sections?classId=X` - Get sections for class
 - `GET /api/subjects` - List subjects
+
+### Attendance
+- `GET /api/attendance` - Get attendance (with date/class filters)
+- `POST /api/attendance` - Mark batch attendance
+- `PUT /api/attendance/:id` - Update attendance record
+
+### Fees
+- `GET /api/fees` - Get fee allotments
+- `POST /api/fees/collect` - Process fee payment
+- `GET /api/fees/transactions` - Get fee transactions
+
+### AI & Dashboard
 - `GET /api/ai/settings` - AI provider settings
 - `POST /api/ai/chat` - AI chat endpoint
 - `GET /api/dashboard/admin` - Admin dashboard stats
 
 ## Development Notes
 - Frontend runs on port 5000
-- Uses in-memory storage (MemStorage) for development
+- PostgreSQL database with Drizzle ORM (DATABASE_URL environment variable)
 - Session-based authentication with express-session
+- Database auto-seeds on first startup with demo data
 - All financial amounts in paisa, displayed as rupees with proper formatting
