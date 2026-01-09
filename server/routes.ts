@@ -2,7 +2,7 @@ import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "http";
 import session from "express-session";
 import { storage } from "./storage";
-import { loginSchema, insertStudentSchema, insertAttendanceSchema, insertFeeTransactionSchema, insertClassSchema, insertSectionSchema, insertSubjectSchema, insertClassSubjectSchema, insertTimetableSchema } from "@shared/schema";
+import { loginSchema, insertStudentSchema, insertAttendanceSchema, insertFeeTransactionSchema, insertFeeTypeSchema, insertFeeMasterSchema, insertFeeDiscountSchema, insertFeeAllotmentSchema, insertClassSchema, insertSectionSchema, insertSubjectSchema, insertClassSubjectSchema, insertTimetableSchema, insertExamSchema, insertExamMarksSchema, insertLibraryBookSchema, insertLibraryIssueSchema, insertNoticeSchema, insertHomeworkSchema, insertTransportVehicleSchema, insertTransportRouteSchema, insertTransportStopSchema, insertHostelRoomSchema, insertHostelAllocationSchema, insertCertificateSchema } from "@shared/schema";
 import { z } from "zod";
 import OpenAI from "openai";
 
@@ -414,15 +414,44 @@ export async function registerRoutes(
   // ==================== ATTENDANCE ====================
   app.get("/api/attendance", requireAuth, async (req, res) => {
     try {
-      const { studentId, classId, date } = req.query;
+      const { studentId, classId, date, sectionId } = req.query;
       const attendanceRecords = await storage.getAttendance(
         studentId as string | undefined,
         classId as string | undefined,
-        date as string | undefined
+        date as string | undefined,
+        sectionId as string | undefined
       );
       res.json(attendanceRecords);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch attendance" });
+    }
+  });
+
+  app.get("/api/attendance/summary", requireAuth, async (req, res) => {
+    try {
+      const { classId, sectionId, month } = req.query;
+      const summary = await storage.getAttendanceSummary(
+        classId as string | undefined,
+        sectionId as string | undefined,
+        month as string | undefined
+      );
+      res.json(summary);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch attendance summary" });
+    }
+  });
+
+  app.get("/api/attendance/student/:studentId", requireAuth, async (req, res) => {
+    try {
+      const { startDate, endDate } = req.query;
+      const history = await storage.getStudentAttendanceHistory(
+        req.params.studentId,
+        startDate as string | undefined,
+        endDate as string | undefined
+      );
+      res.json(history);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch student attendance history" });
     }
   });
 
@@ -468,6 +497,304 @@ export async function registerRoutes(
   });
 
   // ==================== FEES ====================
+  // Fee Types CRUD
+  app.get("/api/fees/types", requireAuth, async (req, res) => {
+    try {
+      const feeTypes = await storage.getFeeTypes();
+      res.json(feeTypes);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch fee types" });
+    }
+  });
+
+  app.get("/api/fees/types/:id", requireAuth, async (req, res) => {
+    try {
+      const feeType = await storage.getFeeType(req.params.id);
+      if (!feeType) {
+        return res.status(404).json({ message: "Fee type not found" });
+      }
+      res.json(feeType);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch fee type" });
+    }
+  });
+
+  app.post("/api/fees/types", requireAuth, async (req, res) => {
+    try {
+      const validatedData = insertFeeTypeSchema.parse(req.body);
+      const feeType = await storage.createFeeType(validatedData);
+      res.status(201).json(feeType);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to create fee type" });
+    }
+  });
+
+  app.put("/api/fees/types/:id", requireAuth, async (req, res) => {
+    try {
+      const existing = await storage.getFeeType(req.params.id);
+      if (!existing) {
+        return res.status(404).json({ message: "Fee type not found" });
+      }
+      const validatedData = insertFeeTypeSchema.partial().parse(req.body);
+      const feeType = await storage.updateFeeType(req.params.id, validatedData);
+      res.json(feeType);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to update fee type" });
+    }
+  });
+
+  app.delete("/api/fees/types/:id", requireAuth, async (req, res) => {
+    try {
+      const existing = await storage.getFeeType(req.params.id);
+      if (!existing) {
+        return res.status(404).json({ message: "Fee type not found" });
+      }
+      const deleted = await storage.deleteFeeType(req.params.id);
+      if (deleted) {
+        res.json({ message: "Fee type deleted successfully" });
+      } else {
+        res.status(500).json({ message: "Failed to delete fee type" });
+      }
+    } catch (error) {
+      res.status(500).json({ message: "Failed to delete fee type" });
+    }
+  });
+
+  // Fee Structures (Fee Masters) CRUD
+  app.get("/api/fees/structures", requireAuth, async (req, res) => {
+    try {
+      const { classId } = req.query;
+      const structures = await storage.getFeeMasters(classId as string | undefined);
+      res.json(structures);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch fee structures" });
+    }
+  });
+
+  app.get("/api/fees/structures/:id", requireAuth, async (req, res) => {
+    try {
+      const structure = await storage.getFeeMaster(req.params.id);
+      if (!structure) {
+        return res.status(404).json({ message: "Fee structure not found" });
+      }
+      res.json(structure);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch fee structure" });
+    }
+  });
+
+  app.post("/api/fees/structures", requireAuth, async (req, res) => {
+    try {
+      const validatedData = insertFeeMasterSchema.parse(req.body);
+      const structure = await storage.createFeeMaster(validatedData);
+      res.status(201).json(structure);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to create fee structure" });
+    }
+  });
+
+  app.put("/api/fees/structures/:id", requireAuth, async (req, res) => {
+    try {
+      const existing = await storage.getFeeMaster(req.params.id);
+      if (!existing) {
+        return res.status(404).json({ message: "Fee structure not found" });
+      }
+      const validatedData = insertFeeMasterSchema.partial().parse(req.body);
+      const structure = await storage.updateFeeMaster(req.params.id, validatedData);
+      res.json(structure);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to update fee structure" });
+    }
+  });
+
+  app.delete("/api/fees/structures/:id", requireAuth, async (req, res) => {
+    try {
+      const existing = await storage.getFeeMaster(req.params.id);
+      if (!existing) {
+        return res.status(404).json({ message: "Fee structure not found" });
+      }
+      const deleted = await storage.deleteFeeMaster(req.params.id);
+      if (deleted) {
+        res.json({ message: "Fee structure deleted successfully" });
+      } else {
+        res.status(500).json({ message: "Failed to delete fee structure" });
+      }
+    } catch (error) {
+      res.status(500).json({ message: "Failed to delete fee structure" });
+    }
+  });
+
+  // Fee Discounts CRUD
+  app.get("/api/fees/discounts", requireAuth, async (req, res) => {
+    try {
+      const discounts = await storage.getFeeDiscounts();
+      res.json(discounts);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch fee discounts" });
+    }
+  });
+
+  app.get("/api/fees/discounts/:id", requireAuth, async (req, res) => {
+    try {
+      const discount = await storage.getFeeDiscount(req.params.id);
+      if (!discount) {
+        return res.status(404).json({ message: "Fee discount not found" });
+      }
+      res.json(discount);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch fee discount" });
+    }
+  });
+
+  app.post("/api/fees/discounts", requireAuth, async (req, res) => {
+    try {
+      const validatedData = insertFeeDiscountSchema.parse(req.body);
+      const discount = await storage.createFeeDiscount(validatedData);
+      res.status(201).json(discount);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to create fee discount" });
+    }
+  });
+
+  app.put("/api/fees/discounts/:id", requireAuth, async (req, res) => {
+    try {
+      const existing = await storage.getFeeDiscount(req.params.id);
+      if (!existing) {
+        return res.status(404).json({ message: "Fee discount not found" });
+      }
+      const validatedData = insertFeeDiscountSchema.partial().parse(req.body);
+      const discount = await storage.updateFeeDiscount(req.params.id, validatedData);
+      res.json(discount);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to update fee discount" });
+    }
+  });
+
+  app.delete("/api/fees/discounts/:id", requireAuth, async (req, res) => {
+    try {
+      const existing = await storage.getFeeDiscount(req.params.id);
+      if (!existing) {
+        return res.status(404).json({ message: "Fee discount not found" });
+      }
+      const deleted = await storage.deleteFeeDiscount(req.params.id);
+      if (deleted) {
+        res.json({ message: "Fee discount deleted successfully" });
+      } else {
+        res.status(500).json({ message: "Failed to delete fee discount" });
+      }
+    } catch (error) {
+      res.status(500).json({ message: "Failed to delete fee discount" });
+    }
+  });
+
+  // Fee Allotments CRUD
+  app.get("/api/fees/allotments", requireAuth, async (req, res) => {
+    try {
+      const { studentId, classId } = req.query;
+      const allotments = await storage.getFeeAllotments(
+        studentId as string | undefined,
+        classId as string | undefined
+      );
+      res.json(allotments);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch fee allotments" });
+    }
+  });
+
+  app.get("/api/fees/allotments/:id", requireAuth, async (req, res) => {
+    try {
+      const allotment = await storage.getFeeAllotment(req.params.id);
+      if (!allotment) {
+        return res.status(404).json({ message: "Fee allotment not found" });
+      }
+      res.json(allotment);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch fee allotment" });
+    }
+  });
+
+  app.get("/api/fees/student/:studentId", requireAuth, async (req, res) => {
+    try {
+      const allotments = await storage.getFeeAllotments(req.params.studentId);
+      const transactions = await storage.getFeeTransactions(req.params.studentId);
+      const student = await storage.getStudent(req.params.studentId);
+      
+      if (!student) {
+        return res.status(404).json({ message: "Student not found" });
+      }
+      
+      res.json({ student, allotments, transactions });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch student fee details" });
+    }
+  });
+
+  app.post("/api/fees/allotments", requireAuth, async (req, res) => {
+    try {
+      const validatedData = insertFeeAllotmentSchema.parse(req.body);
+      const allotment = await storage.createFeeAllotment(validatedData);
+      res.status(201).json(allotment);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to create fee allotment" });
+    }
+  });
+
+  app.put("/api/fees/allotments/:id", requireAuth, async (req, res) => {
+    try {
+      const existing = await storage.getFeeAllotment(req.params.id);
+      if (!existing) {
+        return res.status(404).json({ message: "Fee allotment not found" });
+      }
+      const validatedData = insertFeeAllotmentSchema.partial().parse(req.body);
+      const allotment = await storage.updateFeeAllotment(req.params.id, validatedData);
+      res.json(allotment);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to update fee allotment" });
+    }
+  });
+
+  app.delete("/api/fees/allotments/:id", requireAuth, async (req, res) => {
+    try {
+      const existing = await storage.getFeeAllotment(req.params.id);
+      if (!existing) {
+        return res.status(404).json({ message: "Fee allotment not found" });
+      }
+      const deleted = await storage.deleteFeeAllotment(req.params.id);
+      if (deleted) {
+        res.json({ message: "Fee allotment deleted successfully" });
+      } else {
+        res.status(500).json({ message: "Failed to delete fee allotment" });
+      }
+    } catch (error) {
+      res.status(500).json({ message: "Failed to delete fee allotment" });
+    }
+  });
+
+  // Legacy fees endpoint for backward compatibility
   app.get("/api/fees", requireAuth, async (req, res) => {
     try {
       const { studentId, classId } = req.query;
@@ -481,36 +808,114 @@ export async function registerRoutes(
     }
   });
 
+  // Fee Transactions
   app.get("/api/fees/transactions", requireAuth, async (req, res) => {
     try {
-      const { studentId } = req.query;
-      const transactions = await storage.getFeeTransactions(studentId as string | undefined);
+      const { studentId, dateFrom, dateTo, paymentMode } = req.query;
+      const transactions = await storage.getFeeTransactions(
+        studentId as string | undefined,
+        dateFrom as string | undefined,
+        dateTo as string | undefined,
+        paymentMode as string | undefined
+      );
       res.json(transactions);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch fee transactions" });
     }
   });
 
-  const collectFeeSchema = insertFeeTransactionSchema.extend({
-    receiptNo: z.string().min(1, "Receipt number is required"),
+  app.get("/api/fees/transactions/:id", requireAuth, async (req, res) => {
+    try {
+      const transaction = await storage.getFeeTransaction(req.params.id);
+      if (!transaction) {
+        return res.status(404).json({ message: "Transaction not found" });
+      }
+      res.json(transaction);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch transaction" });
+    }
   });
 
+  // Fee Collection
   app.post("/api/fees/collect", requireAuth, async (req, res) => {
     try {
-      const validatedData = collectFeeSchema.parse(req.body);
+      const receiptNo = await storage.getNextReceiptNumber();
       
-      const transactionWithCollector = {
-        ...validatedData,
+      const transactionData = {
+        ...req.body,
+        receiptNo,
         collectedBy: req.session.userId,
       };
       
-      const transaction = await storage.createFeeTransaction(transactionWithCollector);
+      const validatedData = insertFeeTransactionSchema.parse(transactionData);
+      const transaction = await storage.createFeeTransaction(validatedData);
+      
+      // Update allotment status if provided
+      if (req.body.allotmentId) {
+        const allotment = await storage.getFeeAllotment(req.body.allotmentId);
+        if (allotment) {
+          const totalPaid = parseFloat(allotment.paidAmount || "0") + parseFloat(req.body.amountPaid || "0");
+          const netAmount = parseFloat(allotment.netAmount || "0");
+          
+          let newStatus: "pending" | "partial" | "paid" = "pending";
+          if (totalPaid >= netAmount) {
+            newStatus = "paid";
+          } else if (totalPaid > 0) {
+            newStatus = "partial";
+          }
+          
+          await storage.updateFeeAllotment(req.body.allotmentId, {
+            paidAmount: totalPaid.toString(),
+            status: newStatus,
+          });
+        }
+      }
+      
       res.status(201).json(transaction);
     } catch (error) {
       if (error instanceof z.ZodError) {
         return res.status(400).json({ message: "Invalid request data", errors: error.errors });
       }
       res.status(500).json({ message: "Failed to collect fee payment" });
+    }
+  });
+
+  // Fee Receipt
+  app.get("/api/fees/receipt/:transactionId", requireAuth, async (req, res) => {
+    try {
+      const transaction = await storage.getFeeTransaction(req.params.transactionId);
+      if (!transaction) {
+        return res.status(404).json({ message: "Transaction not found" });
+      }
+      
+      const student = await storage.getStudent(transaction.studentId);
+      if (!student) {
+        return res.status(404).json({ message: "Student not found" });
+      }
+      
+      const studentClass = student.classId ? await storage.getClass(student.classId) : null;
+      const section = student.sectionId ? await storage.getSection(student.sectionId) : null;
+      
+      const receiptData = {
+        transaction,
+        student: {
+          ...student,
+          className: studentClass?.name || "",
+          sectionName: section?.name || "",
+        },
+        school: {
+          name: "Smart School",
+          address: "123 Education Lane, Knowledge City",
+          phone: "+91 98765 43210",
+          email: "info@smartschool.edu.in",
+          website: "www.smartschool.edu.in",
+        },
+        generatedAt: new Date().toISOString(),
+      };
+      
+      res.json(receiptData);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to generate receipt" });
     }
   });
 
@@ -691,6 +1096,974 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
       res.json(teachersWithoutPassword);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch teachers" });
+    }
+  });
+
+  // ==================== EXAMS ====================
+  app.get("/api/exams", requireAuth, async (req, res) => {
+    try {
+      const exams = await storage.getExams();
+      res.json(exams);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch exams" });
+    }
+  });
+
+  app.get("/api/exams/:id", requireAuth, async (req, res) => {
+    try {
+      const exam = await storage.getExam(req.params.id);
+      if (!exam) {
+        return res.status(404).json({ message: "Exam not found" });
+      }
+      res.json(exam);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch exam" });
+    }
+  });
+
+  app.post("/api/exams", requireAuth, async (req, res) => {
+    try {
+      const validatedData = insertExamSchema.parse(req.body);
+      const exam = await storage.createExam(validatedData);
+      res.status(201).json(exam);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to create exam" });
+    }
+  });
+
+  app.put("/api/exams/:id", requireAuth, async (req, res) => {
+    try {
+      const existingExam = await storage.getExam(req.params.id);
+      if (!existingExam) {
+        return res.status(404).json({ message: "Exam not found" });
+      }
+
+      const validatedData = insertExamSchema.partial().parse(req.body);
+      const exam = await storage.updateExam(req.params.id, validatedData);
+      res.json(exam);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to update exam" });
+    }
+  });
+
+  app.delete("/api/exams/:id", requireAuth, async (req, res) => {
+    try {
+      const existingExam = await storage.getExam(req.params.id);
+      if (!existingExam) {
+        return res.status(404).json({ message: "Exam not found" });
+      }
+
+      const deleted = await storage.deleteExam(req.params.id);
+      if (deleted) {
+        res.json({ message: "Exam deleted successfully" });
+      } else {
+        res.status(500).json({ message: "Failed to delete exam" });
+      }
+    } catch (error) {
+      res.status(500).json({ message: "Failed to delete exam" });
+    }
+  });
+
+  // ==================== EXAM MARKS ====================
+  app.get("/api/exam-marks", requireAuth, async (req, res) => {
+    try {
+      const { examId, classId, subjectId } = req.query;
+      const marks = await storage.getExamMarks(
+        examId as string | undefined,
+        classId as string | undefined,
+        subjectId as string | undefined
+      );
+      res.json(marks);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch exam marks" });
+    }
+  });
+
+  const batchExamMarksSchema = z.object({
+    marks: z.array(insertExamMarksSchema),
+  });
+
+  app.post("/api/exam-marks", requireAuth, async (req, res) => {
+    try {
+      const { marks } = batchExamMarksSchema.parse(req.body);
+      
+      const marksWithEntry = marks.map(mark => ({
+        ...mark,
+        enteredBy: req.session.userId,
+      }));
+      
+      const created = await storage.createExamMarks(marksWithEntry);
+      res.status(201).json(created);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to create exam marks" });
+    }
+  });
+
+  app.put("/api/exam-marks/:id", requireAuth, async (req, res) => {
+    try {
+      const existingMark = await storage.getExamMark(req.params.id);
+      if (!existingMark) {
+        return res.status(404).json({ message: "Exam mark not found" });
+      }
+
+      const validatedData = insertExamMarksSchema.partial().parse(req.body);
+      const mark = await storage.updateExamMark(req.params.id, validatedData);
+      res.json(mark);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to update exam mark" });
+    }
+  });
+
+  // ==================== LIBRARY BOOKS ====================
+  app.get("/api/library/books", requireAuth, async (req, res) => {
+    try {
+      const { category } = req.query;
+      const books = await storage.getLibraryBooks(category as string | undefined);
+      res.json(books);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch library books" });
+    }
+  });
+
+  app.get("/api/library/books/:id", requireAuth, async (req, res) => {
+    try {
+      const book = await storage.getLibraryBook(req.params.id);
+      if (!book) {
+        return res.status(404).json({ message: "Book not found" });
+      }
+      res.json(book);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch book" });
+    }
+  });
+
+  app.post("/api/library/books", requireAuth, async (req, res) => {
+    try {
+      const validatedData = insertLibraryBookSchema.parse(req.body);
+      const book = await storage.createLibraryBook(validatedData);
+      res.status(201).json(book);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to create book" });
+    }
+  });
+
+  app.put("/api/library/books/:id", requireAuth, async (req, res) => {
+    try {
+      const existingBook = await storage.getLibraryBook(req.params.id);
+      if (!existingBook) {
+        return res.status(404).json({ message: "Book not found" });
+      }
+
+      const validatedData = insertLibraryBookSchema.partial().parse(req.body);
+      const book = await storage.updateLibraryBook(req.params.id, validatedData);
+      res.json(book);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to update book" });
+    }
+  });
+
+  app.delete("/api/library/books/:id", requireAuth, async (req, res) => {
+    try {
+      const existingBook = await storage.getLibraryBook(req.params.id);
+      if (!existingBook) {
+        return res.status(404).json({ message: "Book not found" });
+      }
+
+      const deleted = await storage.deleteLibraryBook(req.params.id);
+      if (deleted) {
+        res.json({ message: "Book deleted successfully" });
+      } else {
+        res.status(500).json({ message: "Failed to delete book" });
+      }
+    } catch (error) {
+      res.status(500).json({ message: "Failed to delete book" });
+    }
+  });
+
+  // ==================== LIBRARY ISSUE/RETURN ====================
+  app.get("/api/library/issued", requireAuth, async (req, res) => {
+    try {
+      const { status } = req.query;
+      const issues = await storage.getLibraryIssues(status as string | undefined);
+      res.json(issues);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch issued books" });
+    }
+  });
+
+  app.post("/api/library/issue", requireAuth, async (req, res) => {
+    try {
+      const validatedData = insertLibraryIssueSchema.parse(req.body);
+      
+      const book = await storage.getLibraryBook(validatedData.bookId);
+      if (!book) {
+        return res.status(404).json({ message: "Book not found" });
+      }
+      
+      if ((book.availableQuantity || 0) <= 0) {
+        return res.status(400).json({ message: "Book is not available for issue" });
+      }
+      
+      const issueWithIssuer = {
+        ...validatedData,
+        issuedBy: req.session.userId,
+        status: 'issued' as const,
+      };
+      
+      const issue = await storage.createLibraryIssue(issueWithIssuer);
+      
+      await storage.updateLibraryBook(book.id, {
+        availableQuantity: (book.availableQuantity || 1) - 1
+      });
+      
+      res.status(201).json(issue);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to issue book" });
+    }
+  });
+
+  app.post("/api/library/return/:id", requireAuth, async (req, res) => {
+    try {
+      const issue = await storage.getLibraryIssue(req.params.id);
+      if (!issue) {
+        return res.status(404).json({ message: "Issue record not found" });
+      }
+      
+      if (issue.status === 'returned') {
+        return res.status(400).json({ message: "Book already returned" });
+      }
+      
+      const today = new Date().toISOString().split('T')[0];
+      const dueDate = new Date(issue.dueDate);
+      const returnDate = new Date(today);
+      
+      let fineAmount = "0";
+      if (returnDate > dueDate) {
+        const diffTime = Math.abs(returnDate.getTime() - dueDate.getTime());
+        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+        const finePerDay = parseFloat(req.body.finePerDay || "2");
+        fineAmount = (diffDays * finePerDay).toString();
+      }
+      
+      const updatedIssue = await storage.updateLibraryIssue(req.params.id, {
+        returnDate: today,
+        status: 'returned',
+        fineAmount
+      });
+      
+      const book = await storage.getLibraryBook(issue.bookId);
+      if (book) {
+        await storage.updateLibraryBook(book.id, {
+          availableQuantity: (book.availableQuantity || 0) + 1
+        });
+      }
+      
+      res.json(updatedIssue);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to return book" });
+    }
+  });
+
+  app.get("/api/library/history", requireAuth, async (req, res) => {
+    try {
+      const { studentId } = req.query;
+      if (studentId) {
+        const issues = await storage.getLibraryIssuesByMember(studentId as string);
+        res.json(issues);
+      } else {
+        const issues = await storage.getLibraryIssues();
+        res.json(issues);
+      }
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch borrowing history" });
+    }
+  });
+
+  // ==================== TEACHERS ====================
+  app.get("/api/teachers", requireAuth, async (req, res) => {
+    try {
+      const teachers = await storage.getTeachers();
+      res.json(teachers);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch teachers" });
+    }
+  });
+
+  // ==================== NOTICES ====================
+  app.get("/api/notices", requireAuth, async (req, res) => {
+    try {
+      const notices = await storage.getNotices();
+      res.json(notices);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch notices" });
+    }
+  });
+
+  app.get("/api/notices/:id", requireAuth, async (req, res) => {
+    try {
+      const notice = await storage.getNotice(req.params.id);
+      if (!notice) {
+        return res.status(404).json({ message: "Notice not found" });
+      }
+      res.json(notice);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch notice" });
+    }
+  });
+
+  app.post("/api/notices", requireAuth, async (req, res) => {
+    try {
+      const validatedData = insertNoticeSchema.parse(req.body);
+      const noticeWithCreator = {
+        ...validatedData,
+        createdBy: req.session.userId,
+      };
+      const notice = await storage.createNotice(noticeWithCreator);
+      res.status(201).json(notice);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to create notice" });
+    }
+  });
+
+  app.put("/api/notices/:id", requireAuth, async (req, res) => {
+    try {
+      const existingNotice = await storage.getNotice(req.params.id);
+      if (!existingNotice) {
+        return res.status(404).json({ message: "Notice not found" });
+      }
+
+      const validatedData = insertNoticeSchema.partial().parse(req.body);
+      const notice = await storage.updateNotice(req.params.id, validatedData);
+      res.json(notice);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to update notice" });
+    }
+  });
+
+  app.delete("/api/notices/:id", requireAuth, async (req, res) => {
+    try {
+      const existingNotice = await storage.getNotice(req.params.id);
+      if (!existingNotice) {
+        return res.status(404).json({ message: "Notice not found" });
+      }
+
+      const deleted = await storage.deleteNotice(req.params.id);
+      if (deleted) {
+        res.json({ message: "Notice deleted successfully" });
+      } else {
+        res.status(500).json({ message: "Failed to delete notice" });
+      }
+    } catch (error) {
+      res.status(500).json({ message: "Failed to delete notice" });
+    }
+  });
+
+  // ==================== HOMEWORK ====================
+  app.get("/api/homework", requireAuth, async (req, res) => {
+    try {
+      const { classId, subjectId } = req.query;
+      const homeworkList = await storage.getHomework(
+        classId as string | undefined,
+        subjectId as string | undefined
+      );
+      res.json(homeworkList);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch homework" });
+    }
+  });
+
+  app.get("/api/homework/class/:classId", requireAuth, async (req, res) => {
+    try {
+      const homeworkList = await storage.getHomework(req.params.classId);
+      res.json(homeworkList);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch homework for class" });
+    }
+  });
+
+  app.get("/api/homework/:id", requireAuth, async (req, res) => {
+    try {
+      const hw = await storage.getHomeworkById(req.params.id);
+      if (!hw) {
+        return res.status(404).json({ message: "Homework not found" });
+      }
+      res.json(hw);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch homework" });
+    }
+  });
+
+  app.post("/api/homework", requireAuth, async (req, res) => {
+    try {
+      const validatedData = insertHomeworkSchema.parse(req.body);
+      const hw = await storage.createHomework(validatedData);
+      res.status(201).json(hw);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to create homework" });
+    }
+  });
+
+  app.put("/api/homework/:id", requireAuth, async (req, res) => {
+    try {
+      const existingHw = await storage.getHomeworkById(req.params.id);
+      if (!existingHw) {
+        return res.status(404).json({ message: "Homework not found" });
+      }
+
+      const validatedData = insertHomeworkSchema.partial().parse(req.body);
+      const hw = await storage.updateHomework(req.params.id, validatedData);
+      res.json(hw);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to update homework" });
+    }
+  });
+
+  app.delete("/api/homework/:id", requireAuth, async (req, res) => {
+    try {
+      const existingHw = await storage.getHomeworkById(req.params.id);
+      if (!existingHw) {
+        return res.status(404).json({ message: "Homework not found" });
+      }
+
+      const deleted = await storage.deleteHomework(req.params.id);
+      if (deleted) {
+        res.json({ message: "Homework deleted successfully" });
+      } else {
+        res.status(500).json({ message: "Failed to delete homework" });
+      }
+    } catch (error) {
+      res.status(500).json({ message: "Failed to delete homework" });
+    }
+  });
+
+  // ==================== TRANSPORT ====================
+  // Transport Routes CRUD
+  app.get("/api/transport/routes", requireAuth, async (req, res) => {
+    try {
+      const routes = await storage.getTransportRoutes();
+      res.json(routes);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch transport routes" });
+    }
+  });
+
+  app.get("/api/transport/routes/:id", requireAuth, async (req, res) => {
+    try {
+      const route = await storage.getTransportRoute(req.params.id);
+      if (!route) {
+        return res.status(404).json({ message: "Transport route not found" });
+      }
+      res.json(route);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch transport route" });
+    }
+  });
+
+  app.post("/api/transport/routes", requireAuth, async (req, res) => {
+    try {
+      const validatedData = insertTransportRouteSchema.parse(req.body);
+      const route = await storage.createTransportRoute(validatedData);
+      res.status(201).json(route);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to create transport route" });
+    }
+  });
+
+  app.put("/api/transport/routes/:id", requireAuth, async (req, res) => {
+    try {
+      const existingRoute = await storage.getTransportRoute(req.params.id);
+      if (!existingRoute) {
+        return res.status(404).json({ message: "Transport route not found" });
+      }
+
+      const validatedData = insertTransportRouteSchema.partial().parse(req.body);
+      const route = await storage.updateTransportRoute(req.params.id, validatedData);
+      res.json(route);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to update transport route" });
+    }
+  });
+
+  app.delete("/api/transport/routes/:id", requireAuth, async (req, res) => {
+    try {
+      const existingRoute = await storage.getTransportRoute(req.params.id);
+      if (!existingRoute) {
+        return res.status(404).json({ message: "Transport route not found" });
+      }
+
+      const deleted = await storage.deleteTransportRoute(req.params.id);
+      if (deleted) {
+        res.json({ message: "Transport route deleted successfully" });
+      } else {
+        res.status(500).json({ message: "Failed to delete transport route" });
+      }
+    } catch (error) {
+      res.status(500).json({ message: "Failed to delete transport route" });
+    }
+  });
+
+  // Transport Vehicles CRUD
+  app.get("/api/transport/vehicles", requireAuth, async (req, res) => {
+    try {
+      const vehicles = await storage.getTransportVehicles();
+      res.json(vehicles);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch transport vehicles" });
+    }
+  });
+
+  app.get("/api/transport/vehicles/:id", requireAuth, async (req, res) => {
+    try {
+      const vehicle = await storage.getTransportVehicle(req.params.id);
+      if (!vehicle) {
+        return res.status(404).json({ message: "Transport vehicle not found" });
+      }
+      res.json(vehicle);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch transport vehicle" });
+    }
+  });
+
+  app.post("/api/transport/vehicles", requireAuth, async (req, res) => {
+    try {
+      const validatedData = insertTransportVehicleSchema.parse(req.body);
+      const vehicle = await storage.createTransportVehicle(validatedData);
+      res.status(201).json(vehicle);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to create transport vehicle" });
+    }
+  });
+
+  app.put("/api/transport/vehicles/:id", requireAuth, async (req, res) => {
+    try {
+      const existingVehicle = await storage.getTransportVehicle(req.params.id);
+      if (!existingVehicle) {
+        return res.status(404).json({ message: "Transport vehicle not found" });
+      }
+
+      const validatedData = insertTransportVehicleSchema.partial().parse(req.body);
+      const vehicle = await storage.updateTransportVehicle(req.params.id, validatedData);
+      res.json(vehicle);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to update transport vehicle" });
+    }
+  });
+
+  app.delete("/api/transport/vehicles/:id", requireAuth, async (req, res) => {
+    try {
+      const existingVehicle = await storage.getTransportVehicle(req.params.id);
+      if (!existingVehicle) {
+        return res.status(404).json({ message: "Transport vehicle not found" });
+      }
+
+      const deleted = await storage.deleteTransportVehicle(req.params.id);
+      if (deleted) {
+        res.json({ message: "Transport vehicle deleted successfully" });
+      } else {
+        res.status(500).json({ message: "Failed to delete transport vehicle" });
+      }
+    } catch (error) {
+      res.status(500).json({ message: "Failed to delete transport vehicle" });
+    }
+  });
+
+  // Transport Stops
+  app.get("/api/transport/stops", requireAuth, async (req, res) => {
+    try {
+      const { routeId } = req.query;
+      const stops = await storage.getTransportStops(routeId as string | undefined);
+      res.json(stops);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch transport stops" });
+    }
+  });
+
+  app.post("/api/transport/stops", requireAuth, async (req, res) => {
+    try {
+      const validatedData = insertTransportStopSchema.parse(req.body);
+      const stop = await storage.createTransportStop(validatedData);
+      res.status(201).json(stop);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to create transport stop" });
+    }
+  });
+
+  app.delete("/api/transport/stops/:id", requireAuth, async (req, res) => {
+    try {
+      const deleted = await storage.deleteTransportStop(req.params.id);
+      if (deleted) {
+        res.json({ message: "Transport stop deleted successfully" });
+      } else {
+        res.status(404).json({ message: "Transport stop not found" });
+      }
+    } catch (error) {
+      res.status(500).json({ message: "Failed to delete transport stop" });
+    }
+  });
+
+  // Student Transport Assignment
+  app.get("/api/transport/students", requireAuth, async (req, res) => {
+    try {
+      const students = await storage.getStudentsWithTransport();
+      res.json(students);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch students with transport" });
+    }
+  });
+
+  const assignTransportSchema = z.object({
+    studentId: z.string().min(1, "Student ID is required"),
+    routeId: z.string().min(1, "Route ID is required"),
+  });
+
+  app.post("/api/transport/assign", requireAuth, async (req, res) => {
+    try {
+      const { studentId, routeId } = assignTransportSchema.parse(req.body);
+      
+      const student = await storage.getStudent(studentId);
+      if (!student) {
+        return res.status(404).json({ message: "Student not found" });
+      }
+
+      const route = await storage.getTransportRoute(routeId);
+      if (!route) {
+        return res.status(404).json({ message: "Transport route not found" });
+      }
+
+      const updatedStudent = await storage.assignStudentToTransport(studentId, routeId);
+      res.json(updatedStudent);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to assign student to transport" });
+    }
+  });
+
+  app.delete("/api/transport/unassign/:studentId", requireAuth, async (req, res) => {
+    try {
+      const student = await storage.getStudent(req.params.studentId);
+      if (!student) {
+        return res.status(404).json({ message: "Student not found" });
+      }
+
+      const updatedStudent = await storage.unassignStudentFromTransport(req.params.studentId);
+      res.json(updatedStudent);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to unassign student from transport" });
+    }
+  });
+
+  // ==================== HOSTEL ====================
+  // Hostels List
+  app.get("/api/hostels", requireAuth, async (req, res) => {
+    try {
+      const hostels = await storage.getHostels();
+      res.json(hostels);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch hostels" });
+    }
+  });
+
+  // Hostel Rooms CRUD
+  app.get("/api/hostel/rooms", requireAuth, async (req, res) => {
+    try {
+      const { hostelId } = req.query;
+      const rooms = await storage.getHostelRooms(hostelId as string | undefined);
+      res.json(rooms);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch hostel rooms" });
+    }
+  });
+
+  app.get("/api/hostel/rooms/:id", requireAuth, async (req, res) => {
+    try {
+      const room = await storage.getHostelRoom(req.params.id);
+      if (!room) {
+        return res.status(404).json({ message: "Room not found" });
+      }
+      res.json(room);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch room" });
+    }
+  });
+
+  app.post("/api/hostel/rooms", requireAuth, async (req, res) => {
+    try {
+      const validatedData = insertHostelRoomSchema.parse(req.body);
+      const room = await storage.createHostelRoom(validatedData);
+      res.status(201).json(room);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to create room" });
+    }
+  });
+
+  app.put("/api/hostel/rooms/:id", requireAuth, async (req, res) => {
+    try {
+      const existingRoom = await storage.getHostelRoom(req.params.id);
+      if (!existingRoom) {
+        return res.status(404).json({ message: "Room not found" });
+      }
+
+      const validatedData = insertHostelRoomSchema.partial().parse(req.body);
+      const room = await storage.updateHostelRoom(req.params.id, validatedData);
+      res.json(room);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to update room" });
+    }
+  });
+
+  app.delete("/api/hostel/rooms/:id", requireAuth, async (req, res) => {
+    try {
+      const existingRoom = await storage.getHostelRoom(req.params.id);
+      if (!existingRoom) {
+        return res.status(404).json({ message: "Room not found" });
+      }
+
+      const deleted = await storage.deleteHostelRoom(req.params.id);
+      if (deleted) {
+        res.json({ message: "Room deleted successfully" });
+      } else {
+        res.status(500).json({ message: "Failed to delete room" });
+      }
+    } catch (error) {
+      res.status(500).json({ message: "Failed to delete room" });
+    }
+  });
+
+  // Hostel Allocations CRUD
+  app.get("/api/hostel/allocations", requireAuth, async (req, res) => {
+    try {
+      const { roomId, isActive } = req.query;
+      const allocations = await storage.getHostelAllocations(
+        roomId as string | undefined,
+        isActive === "true" ? true : isActive === "false" ? false : undefined
+      );
+      res.json(allocations);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch allocations" });
+    }
+  });
+
+  app.get("/api/hostel/allocations/:id", requireAuth, async (req, res) => {
+    try {
+      const allocation = await storage.getHostelAllocation(req.params.id);
+      if (!allocation) {
+        return res.status(404).json({ message: "Allocation not found" });
+      }
+      res.json(allocation);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch allocation" });
+    }
+  });
+
+  app.post("/api/hostel/allocate", requireAuth, async (req, res) => {
+    try {
+      const validatedData = insertHostelAllocationSchema.parse(req.body);
+      const allocation = await storage.createHostelAllocation(validatedData);
+      res.status(201).json(allocation);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to allocate room" });
+    }
+  });
+
+  app.put("/api/hostel/allocations/:id", requireAuth, async (req, res) => {
+    try {
+      const existingAllocation = await storage.getHostelAllocation(req.params.id);
+      if (!existingAllocation) {
+        return res.status(404).json({ message: "Allocation not found" });
+      }
+
+      const validatedData = insertHostelAllocationSchema.partial().parse(req.body);
+      const allocation = await storage.updateHostelAllocation(req.params.id, validatedData);
+      res.json(allocation);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to update allocation" });
+    }
+  });
+
+  app.delete("/api/hostel/allocations/:id", requireAuth, async (req, res) => {
+    try {
+      const existingAllocation = await storage.getHostelAllocation(req.params.id);
+      if (!existingAllocation) {
+        return res.status(404).json({ message: "Allocation not found" });
+      }
+
+      const deleted = await storage.deleteHostelAllocation(req.params.id);
+      if (deleted) {
+        res.json({ message: "Allocation removed successfully" });
+      } else {
+        res.status(500).json({ message: "Failed to remove allocation" });
+      }
+    } catch (error) {
+      res.status(500).json({ message: "Failed to remove allocation" });
+    }
+  });
+
+  // ==================== CERTIFICATES ====================
+  app.get("/api/certificates", requireAuth, async (req, res) => {
+    try {
+      const { type } = req.query;
+      const certs = await storage.getCertificates(type as string | undefined);
+      res.json(certs);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch certificates" });
+    }
+  });
+
+  app.get("/api/certificates/:id", requireAuth, async (req, res) => {
+    try {
+      const certificate = await storage.getCertificate(req.params.id);
+      if (!certificate) {
+        return res.status(404).json({ message: "Certificate not found" });
+      }
+      res.json(certificate);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch certificate" });
+    }
+  });
+
+  const generateCertificateSchema = z.object({
+    studentId: z.string().min(1, "Student is required"),
+    certificateType: z.enum(['transfer', 'bonafide', 'character', 'leaving', 'marksheet', 'admit_card', 'id_card']),
+    issueDate: z.string().min(1, "Issue date is required"),
+    purpose: z.string().optional(),
+    remarks: z.string().optional(),
+    leavingDate: z.string().optional(),
+    reasonForLeaving: z.string().optional(),
+    conduct: z.string().optional(),
+  });
+
+  app.post("/api/certificates/generate", requireAuth, async (req, res) => {
+    try {
+      const validatedData = generateCertificateSchema.parse(req.body);
+      
+      const student = await storage.getStudent(validatedData.studentId);
+      if (!student) {
+        return res.status(404).json({ message: "Student not found" });
+      }
+      
+      const studentClass = student.classId ? await storage.getClass(student.classId) : null;
+      const section = student.sectionId ? await storage.getSection(student.sectionId) : null;
+      
+      const certificateNo = await storage.getNextCertificateNumber(validatedData.certificateType);
+      
+      const content = {
+        studentName: `${student.firstName} ${student.lastName}`,
+        admissionNo: student.admissionNo,
+        rollNo: student.rollNo || '',
+        className: studentClass?.name || '',
+        sectionName: section?.name || '',
+        dateOfBirth: student.dateOfBirth || '',
+        fatherName: student.fatherName || '',
+        motherName: student.motherName || '',
+        address: student.currentAddress || student.permanentAddress || '',
+        admissionDate: student.admissionDate || '',
+        purpose: validatedData.purpose || '',
+        remarks: validatedData.remarks || '',
+        leavingDate: validatedData.leavingDate || '',
+        reasonForLeaving: validatedData.reasonForLeaving || '',
+        conduct: validatedData.conduct || 'Good',
+        gender: student.gender || '',
+        nationality: student.nationality || 'Indian',
+        religion: student.religion || '',
+        category: student.category || '',
+      };
+      
+      const certificate = await storage.createCertificate({
+        studentId: validatedData.studentId,
+        certificateType: validatedData.certificateType,
+        certificateNo,
+        issueDate: validatedData.issueDate,
+        content,
+        generatedBy: req.session.userId,
+      });
+      
+      res.status(201).json(certificate);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      console.error("Certificate generation error:", error);
+      res.status(500).json({ message: "Failed to generate certificate" });
+    }
+  });
+
+  app.delete("/api/certificates/:id", requireAuth, async (req, res) => {
+    try {
+      const existingCert = await storage.getCertificate(req.params.id);
+      if (!existingCert) {
+        return res.status(404).json({ message: "Certificate not found" });
+      }
+
+      const deleted = await storage.deleteCertificate(req.params.id);
+      if (deleted) {
+        res.json({ message: "Certificate deleted successfully" });
+      } else {
+        res.status(500).json({ message: "Failed to delete certificate" });
+      }
+    } catch (error) {
+      res.status(500).json({ message: "Failed to delete certificate" });
     }
   });
 

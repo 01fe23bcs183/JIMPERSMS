@@ -379,10 +379,7 @@ function SubjectForm({
 
   const createMutation = useMutation({
     mutationFn: async (data: SubjectFormData) => {
-      return apiRequest("/api/subjects", {
-        method: "POST",
-        body: JSON.stringify(data),
-      });
+      return apiRequest("POST", "/api/subjects", data);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/subjects"] });
@@ -403,10 +400,7 @@ function SubjectForm({
 
   const updateMutation = useMutation({
     mutationFn: async (data: SubjectFormData) => {
-      return apiRequest(`/api/subjects/${subject!.id}`, {
-        method: "PUT",
-        body: JSON.stringify(data),
-      });
+      return apiRequest("PUT", `/api/subjects/${subject!.id}`, data);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/subjects"] });
@@ -542,9 +536,7 @@ function DeleteSubjectButton({
 
   const deleteMutation = useMutation({
     mutationFn: async () => {
-      return apiRequest(`/api/subjects/${subject!.id}`, {
-        method: "DELETE",
-      });
+      return apiRequest("DELETE", `/api/subjects/${subject!.id}`);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/subjects"] });

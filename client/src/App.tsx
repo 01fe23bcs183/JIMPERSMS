@@ -20,10 +20,18 @@ import StudentsPage from "@/pages/StudentsPage";
 import ClassesPage from "@/pages/ClassesPage";
 import SubjectsPage from "@/pages/SubjectsPage";
 import FeesPage from "@/pages/FeesPage";
+import FeeReceiptPage from "@/pages/FeeReceiptPage";
 import AttendancePage from "@/pages/AttendancePage";
 import CertificatesPage from "@/pages/CertificatesPage";
 import AISettingsPage from "@/pages/AISettingsPage";
 import TimetablePage from "@/pages/TimetablePage";
+import ExamsPage from "@/pages/ExamsPage";
+import MarksEntryPage from "@/pages/MarksEntryPage";
+import LibraryPage from "@/pages/LibraryPage";
+import NoticesPage from "@/pages/NoticesPage";
+import HomeworkPage from "@/pages/HomeworkPage";
+import TransportPage from "@/pages/TransportPage";
+import HostelPage from "@/pages/HostelPage";
 import NotFound from "@/pages/not-found";
 
 function ProtectedRoute({ component: Component }: { component: React.ComponentType }) {
@@ -144,6 +152,11 @@ function Router() {
           <FeesPage />
         </AuthenticatedLayout>
       </Route>
+      <Route path="/fees/receipt/:transactionId">
+        <AuthenticatedLayout>
+          <FeeReceiptPage />
+        </AuthenticatedLayout>
+      </Route>
       <Route path="/attendance">
         <AuthenticatedLayout>
           <AttendancePage />
@@ -176,12 +189,12 @@ function Router() {
       </Route>
       <Route path="/exams">
         <AuthenticatedLayout>
-          <PlaceholderPage title="Examinations" description="Manage exams and schedules" />
+          <ExamsPage />
         </AuthenticatedLayout>
       </Route>
       <Route path="/marks">
         <AuthenticatedLayout>
-          <PlaceholderPage title="Marks Entry" description="Enter and manage exam marks" />
+          <MarksEntryPage />
         </AuthenticatedLayout>
       </Route>
       <Route path="/report-cards">
@@ -201,22 +214,22 @@ function Router() {
       </Route>
       <Route path="/library">
         <AuthenticatedLayout>
-          <PlaceholderPage title="Library" description="Manage library books and members" />
+          <LibraryPage />
         </AuthenticatedLayout>
       </Route>
       <Route path="/transport">
         <AuthenticatedLayout>
-          <PlaceholderPage title="Transport" description="Manage vehicles and routes" />
+          <TransportPage />
         </AuthenticatedLayout>
       </Route>
       <Route path="/hostel">
         <AuthenticatedLayout>
-          <PlaceholderPage title="Hostel" description="Manage hostels and rooms" />
+          <HostelPage />
         </AuthenticatedLayout>
       </Route>
       <Route path="/notices">
         <AuthenticatedLayout>
-          <PlaceholderPage title="Notices" description="School announcements" />
+          <NoticesPage />
         </AuthenticatedLayout>
       </Route>
       <Route path="/messages">
@@ -226,7 +239,7 @@ function Router() {
       </Route>
       <Route path="/homework">
         <AuthenticatedLayout>
-          <PlaceholderPage title="Homework" description="Manage homework assignments" />
+          <HomeworkPage />
         </AuthenticatedLayout>
       </Route>
       <Route path="/reports">
