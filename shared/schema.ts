@@ -605,6 +605,7 @@ export const insertTransportStopSchema = createInsertSchema(transportStops).omit
 export const insertHostelSchema = createInsertSchema(hostels).omit({ id: true, createdAt: true });
 export const insertHostelRoomSchema = createInsertSchema(hostelRooms).omit({ id: true, createdAt: true });
 export const insertHostelAllocationSchema = createInsertSchema(hostelAllocations).omit({ id: true, createdAt: true });
+export const insertParentStudentSchema = createInsertSchema(parentStudents).omit({ id: true, createdAt: true });
 
 // Types
 export type User = typeof users.$inferSelect;
@@ -676,6 +677,8 @@ export type Income = typeof income.$inferSelect;
 export type ClassSubject = typeof classSubjects.$inferSelect;
 export type InsertClassSubject = z.infer<typeof insertClassSubjectSchema>;
 export type InsertTimetable = z.infer<typeof insertTimetableSchema>;
+export type ParentStudent = typeof parentStudents.$inferSelect;
+export type InsertParentStudent = z.infer<typeof insertParentStudentSchema>;
 
 // Additional schemas for forms
 export const loginSchema = z.object({

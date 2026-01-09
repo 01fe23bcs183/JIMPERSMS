@@ -1099,6 +1099,152 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
     }
   });
 
+  // ==================== TEACHER MY CLASSES ====================
+  app.get("/api/teacher/my-classes", requireAuth, async (req, res) => {
+    try {
+      const teacherId = req.session.userId;
+      if (!teacherId) {
+        return res.status(401).json({ message: "Not authenticated" });
+      }
+
+      const timetableEntries = await storage.getTimetableByTeacher(teacherId);
+      const allClasses = await storage.getClasses();
+      const allSections = await storage.getSections();
+      const allSubjects = await storage.getSubjects();
+      const allStudents = await storage.getStudents();
+      const allHomework = await storage.getHomework();
+
+      const classMap = new Map<string, {
+        classId: string;
+        className: string;
+        sectionId: string;
+        sectionName: string;
+        subjects: Array<{ id: string; name: string }>;
+        studentCount: number;
+        nextScheduledClass: { dayOfWeek: number; startTime: string; endTime: string } | null;
+        recentHomework: Array<{ id: string; title: string; submissionDate: string }>;
+      }>();
+
+      const now = new Date();
+      const currentDay = now.getDay() === 0 ? 7 : now.getDay();
+      const currentTime = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
+
+      for (const entry of timetableEntries) {
+        const key = `${entry.classId}-${entry.sectionId}`;
+        const classData = allClasses.find(c => c.id === entry.classId);
+        const sectionData = allSections.find(s => s.id === entry.sectionId);
+        const subjectData = allSubjects.find(s => s.id === entry.subjectId);
+
+        if (!classData || !sectionData) continue;
+
+        if (!classMap.has(key)) {
+          const studentsInClass = allStudents.filter(
+            s => s.classId === entry.classId && s.sectionId === entry.sectionId
+          );
+          const classHomework = allHomework
+            .filter(h => h.classId === entry.classId && h.teacherId === teacherId)
+            .sort((a, b) => new Date(b.submissionDate).getTime() - new Date(a.submissionDate).getTime())
+            .slice(0, 3);
+
+          classMap.set(key, {
+            classId: entry.classId,
+            className: classData.name,
+            sectionId: entry.sectionId,
+            sectionName: sectionData.name,
+            subjects: [],
+            studentCount: studentsInClass.length,
+            nextScheduledClass: null,
+            recentHomework: classHomework.map(h => ({
+              id: h.id,
+              title: h.title,
+              submissionDate: h.submissionDate
+            }))
+          });
+        }
+
+        const classEntry = classMap.get(key)!;
+        
+        if (subjectData && !classEntry.subjects.some(s => s.id === subjectData.id)) {
+          classEntry.subjects.push({ id: subjectData.id, name: subjectData.name });
+        }
+
+        const isUpcoming = 
+          entry.dayOfWeek > currentDay || 
+          (entry.dayOfWeek === currentDay && entry.startTime > currentTime);
+        
+        if (isUpcoming) {
+          if (!classEntry.nextScheduledClass || 
+              entry.dayOfWeek < classEntry.nextScheduledClass.dayOfWeek ||
+              (entry.dayOfWeek === classEntry.nextScheduledClass.dayOfWeek && 
+               entry.startTime < classEntry.nextScheduledClass.startTime)) {
+            classEntry.nextScheduledClass = {
+              dayOfWeek: entry.dayOfWeek,
+              startTime: entry.startTime,
+              endTime: entry.endTime
+            };
+          }
+        }
+      }
+
+      res.json(Array.from(classMap.values()));
+    } catch (error) {
+      console.error("Failed to fetch teacher classes:", error);
+      res.status(500).json({ message: "Failed to fetch teacher classes" });
+    }
+  });
+
+  app.get("/api/teacher/my-schedule", requireAuth, async (req, res) => {
+    try {
+      const teacherId = req.session.userId;
+      if (!teacherId) {
+        return res.status(401).json({ message: "Not authenticated" });
+      }
+
+      const timetableEntries = await storage.getTimetableByTeacher(teacherId);
+      const allClasses = await storage.getClasses();
+      const allSections = await storage.getSections();
+      const allSubjects = await storage.getSubjects();
+
+      const schedule = timetableEntries.map(entry => {
+        const classData = allClasses.find(c => c.id === entry.classId);
+        const sectionData = allSections.find(s => s.id === entry.sectionId);
+        const subjectData = allSubjects.find(s => s.id === entry.subjectId);
+
+        return {
+          id: entry.id,
+          classId: entry.classId,
+          className: classData?.name || "Unknown",
+          sectionId: entry.sectionId,
+          sectionName: sectionData?.name || "Unknown",
+          subjectId: entry.subjectId,
+          subjectName: subjectData?.name || "Unknown",
+          dayOfWeek: entry.dayOfWeek,
+          startTime: entry.startTime,
+          endTime: entry.endTime,
+          roomNumber: entry.roomNumber
+        };
+      });
+
+      res.json(schedule);
+    } catch (error) {
+      console.error("Failed to fetch teacher schedule:", error);
+      res.status(500).json({ message: "Failed to fetch teacher schedule" });
+    }
+  });
+
+  app.get("/api/teacher/class-students/:classId/:sectionId", requireAuth, async (req, res) => {
+    try {
+      const { classId, sectionId } = req.params;
+      const allStudents = await storage.getStudents();
+      const students = allStudents.filter(
+        s => s.classId === classId && s.sectionId === sectionId
+      );
+      res.json(students);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch class students" });
+    }
+  });
+
   // ==================== EXAMS ====================
   app.get("/api/exams", requireAuth, async (req, res) => {
     try {
@@ -2064,6 +2210,442 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
       }
     } catch (error) {
       res.status(500).json({ message: "Failed to delete certificate" });
+    }
+  });
+
+  // ==================== STUDENT PORTAL ====================
+  app.get("/api/student/my-attendance", requireAuth, async (req, res) => {
+    try {
+      const user = await storage.getUser(req.session.userId!);
+      if (!user || user.role !== 'student') {
+        return res.status(403).json({ message: "Access denied. Students only." });
+      }
+
+      const allStudents = await storage.getStudents();
+      const student = allStudents.find(s => s.userId === user.id);
+      if (!student) {
+        return res.status(404).json({ message: "Student profile not found" });
+      }
+
+      const attendance = await storage.getStudentAttendanceHistory(student.id);
+      const totalRecords = attendance.length;
+      const presentCount = attendance.filter(a => a.status === 'present' || a.status === 'late').length;
+      const absentCount = attendance.filter(a => a.status === 'absent').length;
+      const percentage = totalRecords > 0 ? Math.round((presentCount / totalRecords) * 100) : 0;
+
+      res.json({
+        student: {
+          id: student.id,
+          firstName: student.firstName,
+          lastName: student.lastName,
+          classId: student.classId,
+          sectionId: student.sectionId,
+        },
+        attendance,
+        summary: {
+          totalDays: totalRecords,
+          present: presentCount,
+          absent: absentCount,
+          late: attendance.filter(a => a.status === 'late').length,
+          halfDay: attendance.filter(a => a.status === 'half_day').length,
+          percentage,
+        }
+      });
+    } catch (error) {
+      console.error("My attendance error:", error);
+      res.status(500).json({ message: "Failed to fetch attendance" });
+    }
+  });
+
+  app.get("/api/student/my-exams", requireAuth, async (req, res) => {
+    try {
+      const user = await storage.getUser(req.session.userId!);
+      if (!user || user.role !== 'student') {
+        return res.status(403).json({ message: "Access denied. Students only." });
+      }
+
+      const allStudents = await storage.getStudents();
+      const student = allStudents.find(s => s.userId === user.id);
+      if (!student) {
+        return res.status(404).json({ message: "Student profile not found" });
+      }
+
+      const exams = await storage.getExams();
+      const subjects = await storage.getSubjects();
+      const classes = await storage.getClasses();
+      
+      const studentClass = classes.find(c => c.id === student.classId);
+      const today = new Date().toISOString().split('T')[0];
+
+      const upcomingExams = exams.filter(e => e.startDate && e.startDate >= today);
+      const pastExams = exams.filter(e => e.endDate && e.endDate < today);
+
+      res.json({
+        student: {
+          id: student.id,
+          firstName: student.firstName,
+          lastName: student.lastName,
+          className: studentClass?.name || 'Unknown',
+        },
+        upcomingExams,
+        pastExams,
+        subjects,
+      });
+    } catch (error) {
+      console.error("My exams error:", error);
+      res.status(500).json({ message: "Failed to fetch exams" });
+    }
+  });
+
+  app.get("/api/student/my-results", requireAuth, async (req, res) => {
+    try {
+      const user = await storage.getUser(req.session.userId!);
+      if (!user || user.role !== 'student') {
+        return res.status(403).json({ message: "Access denied. Students only." });
+      }
+
+      const allStudents = await storage.getStudents();
+      const student = allStudents.find(s => s.userId === user.id);
+      if (!student) {
+        return res.status(404).json({ message: "Student profile not found" });
+      }
+
+      const examMarks = await storage.getExamMarks();
+      const studentMarks = examMarks.filter(m => m.studentId === student.id);
+      const exams = await storage.getExams();
+      const subjects = await storage.getSubjects();
+
+      const resultsWithDetails = studentMarks.map(mark => {
+        const exam = exams.find(e => e.id === mark.examId);
+        const subject = subjects.find(s => s.id === mark.subjectId);
+        return {
+          ...mark,
+          examName: exam?.name || 'Unknown Exam',
+          examType: exam?.examType || 'unknown',
+          subjectName: subject?.name || 'Unknown Subject',
+        };
+      });
+
+      const totalMarks = studentMarks.reduce((sum, m) => sum + (parseFloat(m.marksObtained || '0')), 0);
+      const avgPercentage = studentMarks.length > 0 ? Math.round((totalMarks / (studentMarks.length * 100)) * 100) : 0;
+
+      res.json({
+        student: {
+          id: student.id,
+          firstName: student.firstName,
+          lastName: student.lastName,
+        },
+        results: resultsWithDetails,
+        summary: {
+          totalExams: new Set(studentMarks.map(m => m.examId)).size,
+          totalSubjects: new Set(studentMarks.map(m => m.subjectId)).size,
+          avgPercentage,
+        }
+      });
+    } catch (error) {
+      console.error("My results error:", error);
+      res.status(500).json({ message: "Failed to fetch results" });
+    }
+  });
+
+  app.get("/api/student/my-fees", requireAuth, async (req, res) => {
+    try {
+      const user = await storage.getUser(req.session.userId!);
+      if (!user || user.role !== 'student') {
+        return res.status(403).json({ message: "Access denied. Students only." });
+      }
+
+      const allStudents = await storage.getStudents();
+      const student = allStudents.find(s => s.userId === user.id);
+      if (!student) {
+        return res.status(404).json({ message: "Student profile not found" });
+      }
+
+      const allotments = await storage.getFeeAllotments(student.id);
+      const transactions = await storage.getFeeTransactions(student.id);
+      const feeTypes = await storage.getFeeTypes();
+
+      const totalFees = allotments.reduce((sum, a) => sum + parseFloat(a.netAmount || '0'), 0);
+      const paidAmount = transactions.reduce((sum, t) => sum + parseFloat(t.amountPaid || '0'), 0);
+      const pendingAmount = totalFees - paidAmount;
+
+      res.json({
+        student: {
+          id: student.id,
+          firstName: student.firstName,
+          lastName: student.lastName,
+          admissionNo: student.admissionNo,
+        },
+        allotments,
+        transactions,
+        feeTypes,
+        summary: {
+          totalFees,
+          paidAmount,
+          pendingAmount,
+          status: pendingAmount <= 0 ? 'paid' : pendingAmount < totalFees ? 'partial' : 'pending',
+        }
+      });
+    } catch (error) {
+      console.error("My fees error:", error);
+      res.status(500).json({ message: "Failed to fetch fees" });
+    }
+  });
+
+  // ==================== PARENT ROUTES ====================
+  app.get("/api/parent/children", requireAuth, async (req, res) => {
+    try {
+      const user = await storage.getUser(req.session.userId!);
+      if (!user || user.role !== 'parent') {
+        return res.status(403).json({ message: "Access denied. Parents only." });
+      }
+
+      const children = await storage.getStudentsByParentId(user.id);
+      const allClasses = await storage.getClasses();
+      const allSections = await storage.getSections();
+      const allAttendance = await storage.getAttendance();
+      const allFeeAllotments = await storage.getFeeAllotments();
+      const allFeeTransactions = await storage.getFeeTransactions();
+
+      const childrenWithDetails = children.map(child => {
+        const classData = allClasses.find(c => c.id === child.classId);
+        const sectionData = allSections.find(s => s.id === child.sectionId);
+        
+        const childAttendance = allAttendance.filter(a => a.studentId === child.id);
+        const presentCount = childAttendance.filter(a => a.status === 'present' || a.status === 'late').length;
+        const attendancePercentage = childAttendance.length > 0 
+          ? Math.round((presentCount / childAttendance.length) * 100) 
+          : 0;
+        
+        const childAllotments = allFeeAllotments.filter(a => a.studentId === child.id);
+        const childTransactions = allFeeTransactions.filter(t => t.studentId === child.id);
+        const totalFees = childAllotments.reduce((sum, a) => sum + parseFloat(a.netAmount || '0'), 0);
+        const paidAmount = childTransactions.reduce((sum, t) => sum + parseFloat(t.amountPaid || '0'), 0);
+        const pendingFees = Math.max(0, totalFees - paidAmount);
+
+        return {
+          ...child,
+          className: classData?.name || 'Unknown',
+          sectionName: sectionData?.name || '',
+          attendancePercentage,
+          pendingFees,
+          totalFees,
+          paidAmount,
+        };
+      });
+
+      res.json(childrenWithDetails);
+    } catch (error) {
+      console.error("Parent children error:", error);
+      res.status(500).json({ message: "Failed to fetch children" });
+    }
+  });
+
+  app.get("/api/parent/child/:childId/attendance", requireAuth, async (req, res) => {
+    try {
+      const user = await storage.getUser(req.session.userId!);
+      if (!user || user.role !== 'parent') {
+        return res.status(403).json({ message: "Access denied. Parents only." });
+      }
+
+      const children = await storage.getStudentsByParentId(user.id);
+      const child = children.find(c => c.id === req.params.childId);
+      if (!child) {
+        return res.status(404).json({ message: "Child not found" });
+      }
+
+      const { startDate, endDate } = req.query;
+      const attendance = await storage.getStudentAttendanceHistory(
+        child.id, 
+        startDate as string | undefined, 
+        endDate as string | undefined
+      );
+
+      const presentCount = attendance.filter(a => a.status === 'present' || a.status === 'late').length;
+      const absentCount = attendance.filter(a => a.status === 'absent').length;
+      const totalDays = attendance.length;
+      const attendancePercentage = totalDays > 0 ? Math.round((presentCount / totalDays) * 100) : 0;
+
+      res.json({
+        child: {
+          id: child.id,
+          firstName: child.firstName,
+          lastName: child.lastName,
+        },
+        attendance,
+        summary: {
+          totalDays,
+          presentCount,
+          absentCount,
+          attendancePercentage,
+        }
+      });
+    } catch (error) {
+      console.error("Parent child attendance error:", error);
+      res.status(500).json({ message: "Failed to fetch child attendance" });
+    }
+  });
+
+  app.get("/api/parent/child/:childId/results", requireAuth, async (req, res) => {
+    try {
+      const user = await storage.getUser(req.session.userId!);
+      if (!user || user.role !== 'parent') {
+        return res.status(403).json({ message: "Access denied. Parents only." });
+      }
+
+      const children = await storage.getStudentsByParentId(user.id);
+      const child = children.find(c => c.id === req.params.childId);
+      if (!child) {
+        return res.status(404).json({ message: "Child not found" });
+      }
+
+      const examMarks = await storage.getExamMarks();
+      const studentMarks = examMarks.filter(m => m.studentId === child.id);
+      const exams = await storage.getExams();
+      const subjects = await storage.getSubjects();
+      const allClasses = await storage.getClasses();
+
+      const childClass = allClasses.find(c => c.id === child.classId);
+
+      const resultsWithDetails = studentMarks.map(mark => {
+        const exam = exams.find(e => e.id === mark.examId);
+        const subject = subjects.find(s => s.id === mark.subjectId);
+        return {
+          ...mark,
+          examName: exam?.name || 'Unknown Exam',
+          examType: exam?.examType || 'unknown',
+          subjectName: subject?.name || 'Unknown Subject',
+        };
+      });
+
+      const totalMarks = studentMarks.reduce((sum, m) => sum + (parseFloat(m.marksObtained || '0')), 0);
+      const avgPercentage = studentMarks.length > 0 ? Math.round((totalMarks / (studentMarks.length * 100)) * 100) : 0;
+
+      res.json({
+        child: {
+          id: child.id,
+          firstName: child.firstName,
+          lastName: child.lastName,
+          className: childClass?.name || 'Unknown',
+        },
+        results: resultsWithDetails,
+        summary: {
+          totalExams: new Set(studentMarks.map(m => m.examId)).size,
+          totalSubjects: new Set(studentMarks.map(m => m.subjectId)).size,
+          avgPercentage,
+        }
+      });
+    } catch (error) {
+      console.error("Parent child results error:", error);
+      res.status(500).json({ message: "Failed to fetch child results" });
+    }
+  });
+
+  app.get("/api/parent/child/:childId/fees", requireAuth, async (req, res) => {
+    try {
+      const user = await storage.getUser(req.session.userId!);
+      if (!user || user.role !== 'parent') {
+        return res.status(403).json({ message: "Access denied. Parents only." });
+      }
+
+      const children = await storage.getStudentsByParentId(user.id);
+      const child = children.find(c => c.id === req.params.childId);
+      if (!child) {
+        return res.status(404).json({ message: "Child not found" });
+      }
+
+      const allotments = await storage.getFeeAllotments(child.id);
+      const transactions = await storage.getFeeTransactions(child.id);
+      const feeTypes = await storage.getFeeTypes();
+
+      const totalFees = allotments.reduce((sum, a) => sum + parseFloat(a.netAmount || '0'), 0);
+      const paidAmount = transactions.reduce((sum, t) => sum + parseFloat(t.amountPaid || '0'), 0);
+      const pendingAmount = totalFees - paidAmount;
+
+      res.json({
+        child: {
+          id: child.id,
+          firstName: child.firstName,
+          lastName: child.lastName,
+          admissionNo: child.admissionNo,
+        },
+        allotments,
+        transactions,
+        feeTypes,
+        summary: {
+          totalFees,
+          paidAmount,
+          pendingAmount,
+          status: pendingAmount <= 0 ? 'paid' : pendingAmount < totalFees ? 'partial' : 'pending',
+        }
+      });
+    } catch (error) {
+      console.error("Parent child fees error:", error);
+      res.status(500).json({ message: "Failed to fetch child fees" });
+    }
+  });
+
+  app.get("/api/parent/payments", requireAuth, async (req, res) => {
+    try {
+      const user = await storage.getUser(req.session.userId!);
+      if (!user || user.role !== 'parent') {
+        return res.status(403).json({ message: "Access denied. Parents only." });
+      }
+
+      const children = await storage.getStudentsByParentId(user.id);
+      const allTransactions = await storage.getFeeTransactions();
+      const allAllotments = await storage.getFeeAllotments();
+      const allClasses = await storage.getClasses();
+
+      const childIds = children.map(c => c.id);
+      const transactions = allTransactions.filter(t => childIds.includes(t.studentId));
+
+      const transactionsWithDetails = transactions.map(t => {
+        const child = children.find(c => c.id === t.studentId);
+        return {
+          ...t,
+          childName: child ? `${child.firstName} ${child.lastName}` : 'Unknown',
+          admissionNo: child?.admissionNo || '',
+        };
+      });
+
+      const childrenSummary = children.map(child => {
+        const childAllotments = allAllotments.filter(a => a.studentId === child.id);
+        const childTransactions = transactions.filter(t => t.studentId === child.id);
+        const classData = allClasses.find(c => c.id === child.classId);
+        
+        const totalFees = childAllotments.reduce((sum, a) => sum + parseFloat(a.netAmount || '0'), 0);
+        const paidAmount = childTransactions.reduce((sum, t) => sum + parseFloat(t.amountPaid || '0'), 0);
+        const pendingAmount = Math.max(0, totalFees - paidAmount);
+
+        return {
+          id: child.id,
+          name: `${child.firstName} ${child.lastName}`,
+          className: classData?.name || 'Unknown',
+          admissionNo: child.admissionNo,
+          totalFees,
+          paidAmount,
+          pendingAmount,
+        };
+      });
+
+      const totalPending = childrenSummary.reduce((sum, c) => sum + c.pendingAmount, 0);
+      const totalPaid = transactions.reduce((sum, t) => sum + parseFloat(t.amountPaid || '0'), 0);
+
+      res.json({
+        transactions: transactionsWithDetails.sort((a, b) => 
+          new Date(b.paymentDate || 0).getTime() - new Date(a.paymentDate || 0).getTime()
+        ),
+        childrenSummary,
+        summary: {
+          totalChildren: children.length,
+          totalPaid,
+          totalPending,
+        }
+      });
+    } catch (error) {
+      console.error("Parent payments error:", error);
+      res.status(500).json({ message: "Failed to fetch payment history" });
     }
   });
 

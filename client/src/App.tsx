@@ -32,6 +32,14 @@ import NoticesPage from "@/pages/NoticesPage";
 import HomeworkPage from "@/pages/HomeworkPage";
 import TransportPage from "@/pages/TransportPage";
 import HostelPage from "@/pages/HostelPage";
+import MyClassesPage from "@/pages/MyClassesPage";
+import MyAttendancePage from "@/pages/MyAttendancePage";
+import MyExamsPage from "@/pages/MyExamsPage";
+import ResultsPage from "@/pages/ResultsPage";
+import MyFeesPage from "@/pages/MyFeesPage";
+import MyChildrenPage from "@/pages/MyChildrenPage";
+import ParentResultsPage from "@/pages/ParentResultsPage";
+import PaymentsPage from "@/pages/PaymentsPage";
 import NotFound from "@/pages/not-found";
 
 function ProtectedRoute({ component: Component }: { component: React.ComponentType }) {
@@ -240,6 +248,46 @@ function Router() {
       <Route path="/homework">
         <AuthenticatedLayout>
           <HomeworkPage />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/my-classes">
+        <AuthenticatedLayout>
+          <MyClassesPage />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/my-attendance">
+        <AuthenticatedLayout>
+          <MyAttendancePage />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/my-exams">
+        <AuthenticatedLayout>
+          <MyExamsPage />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/results">
+        <AuthenticatedLayout>
+          <ResultsPage />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/my-fees">
+        <AuthenticatedLayout>
+          <MyFeesPage />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/my-children">
+        <AuthenticatedLayout>
+          <MyChildrenPage />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/parent-results">
+        <AuthenticatedLayout>
+          <ParentResultsPage />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/payments">
+        <AuthenticatedLayout>
+          <PaymentsPage />
         </AuthenticatedLayout>
       </Route>
       <Route path="/reports">

@@ -28,7 +28,8 @@ import {
   type HostelRoom, type InsertHostelRoom,
   type HostelAllocation, type InsertHostelAllocation,
   type Certificate, type InsertCertificate,
-  users, students, classes, subjects, sections, attendance, feeTransactions, feeAllotments, feeTypes, feeGroups, feeMasters, feeDiscounts, aiSettings, notices, classSubjects, timetables, exams, examMarks, libraryBooks, libraryMembers, libraryIssues, homework, transportVehicles, transportRoutes, transportStops, hostels, hostelRooms, hostelAllocations, certificates
+  type ParentStudent, type InsertParentStudent,
+  users, students, classes, subjects, sections, attendance, feeTransactions, feeAllotments, feeTypes, feeGroups, feeMasters, feeDiscounts, aiSettings, notices, classSubjects, timetables, exams, examMarks, libraryBooks, libraryMembers, libraryIssues, homework, transportVehicles, transportRoutes, transportStops, hostels, hostelRooms, hostelAllocations, certificates, parentStudents
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, sql, gte, lte } from "drizzle-orm";
@@ -219,6 +220,10 @@ export interface IStorage {
   createCertificate(certificate: InsertCertificate): Promise<Certificate>;
   deleteCertificate(id: string): Promise<boolean>;
   getNextCertificateNumber(type: string): Promise<string>;
+  
+  getParentStudents(parentId: string): Promise<ParentStudent[]>;
+  getStudentsByParentId(parentId: string): Promise<Student[]>;
+  createParentStudent(link: InsertParentStudent): Promise<ParentStudent>;
 }
 
 export class DrizzleStorage implements IStorage {
@@ -1098,6 +1103,23 @@ export class DrizzleStorage implements IStorage {
     const existingCerts = await db.select().from(certificates).where(eq(certificates.certificateType, type as any));
     const count = existingCerts.length + 1;
     return `${prefix}/${year}/${count.toString().padStart(3, '0')}`;
+  }
+
+  async getParentStudents(parentId: string): Promise<ParentStudent[]> {
+    return db.select().from(parentStudents).where(eq(parentStudents.parentId, parentId));
+  }
+
+  async getStudentsByParentId(parentId: string): Promise<Student[]> {
+    const links = await db.select().from(parentStudents).where(eq(parentStudents.parentId, parentId));
+    if (links.length === 0) return [];
+    const studentIds = links.map(l => l.studentId);
+    const allStudents = await db.select().from(students);
+    return allStudents.filter(s => studentIds.includes(s.id));
+  }
+
+  async createParentStudent(link: InsertParentStudent): Promise<ParentStudent> {
+    const result = await db.insert(parentStudents).values(link).returning();
+    return result[0];
   }
 }
 
