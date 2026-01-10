@@ -49,6 +49,23 @@ import BooksPage from "@/pages/BooksPage";
 import MembersPage from "@/pages/MembersPage";
 import IssueReturnPage from "@/pages/IssueReturnPage";
 import LibraryReportsPage from "@/pages/LibraryReportsPage";
+import SettingsPage from "@/pages/SettingsPage";
+import ExpensesPage from "@/pages/ExpensesPage";
+import StudentPromotionPage from "@/pages/StudentPromotionPage";
+import AnalyticsDashboardPage from "@/pages/AnalyticsDashboardPage";
+import StudyMaterialsPage from "@/pages/StudyMaterialsPage";
+import MessagingPage from "@/pages/MessagingPage";
+import StaffManagementPage from "@/pages/StaffManagementPage";
+import ReportCardPage from "@/pages/ReportCardPage";
+import IDCardGeneratorPage from "@/pages/IDCardGeneratorPage";
+import AdmitCardPage from "@/pages/AdmitCardPage";
+import StudentAnalyticsPage from "@/pages/StudentAnalyticsPage";
+import AlertsPage from "@/pages/AlertsPage";
+import AlumniPage from "@/pages/AlumniPage";
+import BudgetPage from "@/pages/BudgetPage";
+import ReceiptGeneratorPage from "@/pages/ReceiptGeneratorPage";
+import AIAssistantPage from "@/pages/AIAssistantPage";
+import NotificationCenter from "@/components/NotificationCenter";
 import NotFound from "@/pages/not-found";
 
 function ProtectedRoute({ component: Component }: { component: React.ComponentType }) {
@@ -107,9 +124,7 @@ function AuthenticatedLayout({ children }: { children: React.ReactNode }) {
                   data-testid="input-global-search"
                 />
               </div>
-              <Button variant="ghost" size="icon" data-testid="button-notifications">
-                <Bell className="h-5 w-5" />
-              </Button>
+              <NotificationCenter />
               <ThemeToggle />
             </div>
           </header>
@@ -216,7 +231,22 @@ function Router() {
       </Route>
       <Route path="/report-cards">
         <AuthenticatedLayout>
-          <PlaceholderPage title="Report Cards" description="Generate student report cards" />
+          <ReportCardPage />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/promotion">
+        <AuthenticatedLayout>
+          <StudentPromotionPage />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/analytics">
+        <AuthenticatedLayout>
+          <AnalyticsDashboardPage />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/study-materials">
+        <AuthenticatedLayout>
+          <StudyMaterialsPage />
         </AuthenticatedLayout>
       </Route>
       <Route path="/receipts">
@@ -226,7 +256,7 @@ function Router() {
       </Route>
       <Route path="/expenses">
         <AuthenticatedLayout>
-          <PlaceholderPage title="Expenses" description="Track school expenses" />
+          <ExpensesPage />
         </AuthenticatedLayout>
       </Route>
       <Route path="/library">
@@ -251,7 +281,12 @@ function Router() {
       </Route>
       <Route path="/messages">
         <AuthenticatedLayout>
-          <PlaceholderPage title="Messages" description="Internal messaging system" />
+          <MessagingPage />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/staff">
+        <AuthenticatedLayout>
+          <StaffManagementPage />
         </AuthenticatedLayout>
       </Route>
       <Route path="/homework">
@@ -361,7 +396,47 @@ function Router() {
       </Route>
       <Route path="/settings">
         <AuthenticatedLayout>
-          <PlaceholderPage title="Settings" description="School settings and configuration" />
+          <SettingsPage />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/id-cards">
+        <AuthenticatedLayout>
+          <IDCardGeneratorPage />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/admit-cards">
+        <AuthenticatedLayout>
+          <AdmitCardPage />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/student-analytics">
+        <AuthenticatedLayout>
+          <StudentAnalyticsPage />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/alerts">
+        <AuthenticatedLayout>
+          <AlertsPage />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/alumni">
+        <AuthenticatedLayout>
+          <AlumniPage />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/budget">
+        <AuthenticatedLayout>
+          <BudgetPage />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/receipt-generator">
+        <AuthenticatedLayout>
+          <ReceiptGeneratorPage />
+        </AuthenticatedLayout>
+      </Route>
+      <Route path="/ai-assistant">
+        <AuthenticatedLayout>
+          <AIAssistantPage />
         </AuthenticatedLayout>
       </Route>
       <Route component={NotFound} />

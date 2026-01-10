@@ -37,6 +37,11 @@ import {
   PieChart,
   Receipt,
   Award,
+  CreditCard,
+  TrendingUp,
+  UserCog,
+  ArrowUpCircle,
+  BookOpenCheck,
 } from "lucide-react";
 
 interface MenuItem {
@@ -73,6 +78,7 @@ const adminMenus: MenuGroup[] = [
       { title: "Exams", url: "/exams", icon: FileCheck },
       { title: "Marks Entry", url: "/marks", icon: ClipboardCheck },
       { title: "Report Cards", url: "/report-cards", icon: Award },
+      { title: "Promotion", url: "/promotion", icon: ArrowUpCircle },
     ],
   },
   {
@@ -80,6 +86,7 @@ const adminMenus: MenuGroup[] = [
     items: [
       { title: "Fees", url: "/fees", icon: IndianRupee },
       { title: "Receipts", url: "/receipts", icon: Receipt },
+      { title: "Receipt Generator", url: "/receipt-generator", icon: Receipt },
       { title: "Expenses", url: "/expenses", icon: PieChart },
     ],
   },
@@ -97,14 +104,28 @@ const adminMenus: MenuGroup[] = [
       { title: "Notices", url: "/notices", icon: Bell },
       { title: "Messages", url: "/messages", icon: MessageSquare },
       { title: "Homework", url: "/homework", icon: BookOpen },
+      { title: "Alerts", url: "/alerts", icon: Bell },
     ],
   },
   {
     label: "Reports & Downloads",
     items: [
+      { title: "Analytics", url: "/analytics", icon: TrendingUp },
+      { title: "Student Analytics", url: "/student-analytics", icon: BarChart3 },
       { title: "Reports", url: "/reports", icon: BarChart3 },
       { title: "Certificates", url: "/certificates", icon: Award },
+      { title: "ID Cards", url: "/id-cards", icon: CreditCard },
+      { title: "Admit Cards", url: "/admit-cards", icon: FileCheck },
       { title: "Downloads", url: "/downloads", icon: Download },
+    ],
+  },
+  {
+    label: "Administration",
+    items: [
+      { title: "Staff Management", url: "/staff", icon: UserCog },
+      { title: "Study Materials", url: "/study-materials", icon: BookOpenCheck },
+      { title: "Alumni", url: "/alumni", icon: GraduationCap },
+      { title: "Budget", url: "/budget", icon: IndianRupee },
     ],
   },
   {
@@ -374,8 +395,8 @@ export function AppSidebar() {
             <span className="text-sm font-medium truncate">
               {user?.firstName} {user?.lastName}
             </span>
-            <Badge 
-              variant={getRoleBadgeVariant(user?.role || "")} 
+            <Badge
+              variant={getRoleBadgeVariant(user?.role || "")}
               className="w-fit text-xs capitalize"
             >
               {user?.role}

@@ -1,10 +1,49 @@
 import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "http";
 import session from "express-session";
+import multer from "multer";
+import path from "path";
+import fs from "fs";
 import { storage } from "./storage";
-import { loginSchema, insertStudentSchema, insertAttendanceSchema, insertFeeTransactionSchema, insertFeeTypeSchema, insertFeeMasterSchema, insertFeeDiscountSchema, insertFeeAllotmentSchema, insertClassSchema, insertSectionSchema, insertSubjectSchema, insertClassSubjectSchema, insertTimetableSchema, insertExamSchema, insertExamMarksSchema, insertLibraryBookSchema, insertLibraryIssueSchema, insertNoticeSchema, insertHomeworkSchema, insertTransportVehicleSchema, insertTransportRouteSchema, insertTransportStopSchema, insertHostelRoomSchema, insertHostelAllocationSchema, insertCertificateSchema } from "@shared/schema";
+import { loginSchema, insertStudentSchema, insertAttendanceSchema, insertFeeTransactionSchema, insertFeeTypeSchema, insertFeeMasterSchema, insertFeeDiscountSchema, insertFeeAllotmentSchema, insertClassSchema, insertSectionSchema, insertSubjectSchema, insertClassSubjectSchema, insertTimetableSchema, insertExamSchema, insertExamMarksSchema, insertLibraryBookSchema, insertLibraryIssueSchema, insertNoticeSchema, insertHomeworkSchema, insertTransportVehicleSchema, insertTransportRouteSchema, insertTransportStopSchema, insertHostelRoomSchema, insertHostelAllocationSchema, insertCertificateSchema, insertStudyMaterialSchema, insertStaffLeaveSchema } from "@shared/schema";
 import { z } from "zod";
 import OpenAI from "openai";
+
+// Configure multer for file uploads
+const uploadsDir = path.join(process.cwd(), 'uploads');
+if (!fs.existsSync(uploadsDir)) {
+  fs.mkdirSync(uploadsDir, { recursive: true });
+}
+
+const fileStorage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    const subDir = req.path.includes('study-materials') ? 'materials' : 'receipts';
+    const targetDir = path.join(uploadsDir, subDir);
+    if (!fs.existsSync(targetDir)) {
+      fs.mkdirSync(targetDir, { recursive: true });
+    }
+    cb(null, targetDir);
+  },
+  filename: (req, file, cb) => {
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+    cb(null, uniqueSuffix + path.extname(file.originalname));
+  }
+});
+
+const upload = multer({
+  storage: fileStorage,
+  limits: { fileSize: 50 * 1024 * 1024 }, // 50MB max
+  fileFilter: (req, file, cb) => {
+    const allowedTypes = /pdf|doc|docx|ppt|pptx|xls|xlsx|jpg|jpeg|png|gif|mp4|webm|mp3/;
+    const extname = allowedTypes.test(path.extname(file.originalname).toLowerCase());
+    const mimetype = allowedTypes.test(file.mimetype);
+    if (extname || mimetype) {
+      return cb(null, true);
+    }
+    cb(new Error('Invalid file type'));
+  }
+});
+
 
 const zaiClient = new OpenAI({
   apiKey: process.env.ZAI_API_KEY,
@@ -45,7 +84,7 @@ export async function registerRoutes(
   app.post("/api/auth/login", async (req, res) => {
     try {
       const { username, password } = loginSchema.parse(req.body);
-      
+
       const user = await storage.getUserByUsername(username);
       if (!user) {
         return res.status(401).json({ message: "Invalid username or password" });
@@ -57,7 +96,7 @@ export async function registerRoutes(
       }
 
       req.session.userId = user.id;
-      
+
       const { password: _, ...userWithoutPassword } = user;
       res.json(userWithoutPassword);
     } catch (error) {
@@ -462,12 +501,12 @@ export async function registerRoutes(
   app.post("/api/attendance", requireAuth, async (req, res) => {
     try {
       const { records } = batchAttendanceSchema.parse(req.body);
-      
+
       const recordsWithMarker = records.map(record => ({
         ...record,
         markedBy: req.session.userId,
       }));
-      
+
       const created = await storage.createAttendanceBatch(recordsWithMarker);
       res.status(201).json(created);
     } catch (error) {
@@ -736,11 +775,11 @@ export async function registerRoutes(
       const allotments = await storage.getFeeAllotments(req.params.studentId);
       const transactions = await storage.getFeeTransactions(req.params.studentId);
       const student = await storage.getStudent(req.params.studentId);
-      
+
       if (!student) {
         return res.status(404).json({ message: "Student not found" });
       }
-      
+
       res.json({ student, allotments, transactions });
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch student fee details" });
@@ -840,37 +879,37 @@ export async function registerRoutes(
   app.post("/api/fees/collect", requireAuth, async (req, res) => {
     try {
       const receiptNo = await storage.getNextReceiptNumber();
-      
+
       const transactionData = {
         ...req.body,
         receiptNo,
         collectedBy: req.session.userId,
       };
-      
+
       const validatedData = insertFeeTransactionSchema.parse(transactionData);
       const transaction = await storage.createFeeTransaction(validatedData);
-      
+
       // Update allotment status if provided
       if (req.body.allotmentId) {
         const allotment = await storage.getFeeAllotment(req.body.allotmentId);
         if (allotment) {
           const totalPaid = parseFloat(allotment.paidAmount || "0") + parseFloat(req.body.amountPaid || "0");
           const netAmount = parseFloat(allotment.netAmount || "0");
-          
+
           let newStatus: "pending" | "partial" | "paid" = "pending";
           if (totalPaid >= netAmount) {
             newStatus = "paid";
           } else if (totalPaid > 0) {
             newStatus = "partial";
           }
-          
+
           await storage.updateFeeAllotment(req.body.allotmentId, {
             paidAmount: totalPaid.toString(),
             status: newStatus,
           });
         }
       }
-      
+
       res.status(201).json(transaction);
     } catch (error) {
       if (error instanceof z.ZodError) {
@@ -887,15 +926,15 @@ export async function registerRoutes(
       if (!transaction) {
         return res.status(404).json({ message: "Transaction not found" });
       }
-      
+
       const student = await storage.getStudent(transaction.studentId);
       if (!student) {
         return res.status(404).json({ message: "Student not found" });
       }
-      
+
       const studentClass = student.classId ? await storage.getClass(student.classId) : null;
       const section = student.sectionId ? await storage.getSection(student.sectionId) : null;
-      
+
       const receiptData = {
         transaction,
         student: {
@@ -912,7 +951,7 @@ export async function registerRoutes(
         },
         generatedAt: new Date().toISOString(),
       };
-      
+
       res.json(receiptData);
     } catch (error) {
       res.status(500).json({ message: "Failed to generate receipt" });
@@ -932,11 +971,11 @@ export async function registerRoutes(
   app.post("/api/ai/chat", requireAuth, async (req, res) => {
     try {
       const { message } = req.body;
-      
+
       const user = await storage.getUser(req.session.userId!);
       const students = await storage.getStudents();
       const classes = await storage.getClasses();
-      
+
       const systemPrompt = `You are a helpful AI assistant for Smart School Management System, an Indian school serving CBSE/ICSE/State board students.
 
 Current Context:
@@ -968,7 +1007,7 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
       });
 
       const response = completion.choices[0]?.message?.content || "I apologize, but I couldn't process your request. Please try again.";
-      
+
       res.json({ response });
     } catch (error) {
       console.error("AI Chat Error:", error);
@@ -1002,23 +1041,23 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
   app.post("/api/timetable", requireAuth, async (req, res) => {
     try {
       const validatedData = insertTimetableSchema.parse(req.body);
-      
+
       if (validatedData.teacherId) {
         const existingSlots = await storage.getTimetable();
-        const conflict = existingSlots.find(slot => 
+        const conflict = existingSlots.find(slot =>
           slot.teacherId === validatedData.teacherId &&
           slot.dayOfWeek === validatedData.dayOfWeek &&
           slot.startTime === validatedData.startTime
         );
-        
+
         if (conflict) {
-          return res.status(400).json({ 
+          return res.status(400).json({
             message: "Teacher is already assigned to another class at this time",
             conflict: true
           });
         }
       }
-      
+
       const slot = await storage.createTimetableSlot(validatedData);
       res.status(201).json(slot);
     } catch (error) {
@@ -1037,23 +1076,23 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
       }
 
       const validatedData = insertTimetableSchema.partial().parse(req.body);
-      
+
       if (validatedData.teacherId || validatedData.dayOfWeek !== undefined || validatedData.startTime) {
         const checkTeacherId = validatedData.teacherId || existingSlot.teacherId;
         const checkDayOfWeek = validatedData.dayOfWeek ?? existingSlot.dayOfWeek;
         const checkStartTime = validatedData.startTime || existingSlot.startTime;
-        
+
         if (checkTeacherId) {
           const existingSlots = await storage.getTimetable();
-          const conflict = existingSlots.find(slot => 
+          const conflict = existingSlots.find(slot =>
             slot.id !== req.params.id &&
             slot.teacherId === checkTeacherId &&
             slot.dayOfWeek === checkDayOfWeek &&
             slot.startTime === checkStartTime
           );
-          
+
           if (conflict) {
-            return res.status(400).json({ 
+            return res.status(400).json({
               message: "Teacher is already assigned to another class at this time",
               conflict: true
             });
@@ -1163,20 +1202,20 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
         }
 
         const classEntry = classMap.get(key)!;
-        
+
         if (subjectData && !classEntry.subjects.some(s => s.id === subjectData.id)) {
           classEntry.subjects.push({ id: subjectData.id, name: subjectData.name });
         }
 
-        const isUpcoming = 
-          entry.dayOfWeek > currentDay || 
+        const isUpcoming =
+          entry.dayOfWeek > currentDay ||
           (entry.dayOfWeek === currentDay && entry.startTime > currentTime);
-        
+
         if (isUpcoming) {
-          if (!classEntry.nextScheduledClass || 
-              entry.dayOfWeek < classEntry.nextScheduledClass.dayOfWeek ||
-              (entry.dayOfWeek === classEntry.nextScheduledClass.dayOfWeek && 
-               entry.startTime < classEntry.nextScheduledClass.startTime)) {
+          if (!classEntry.nextScheduledClass ||
+            entry.dayOfWeek < classEntry.nextScheduledClass.dayOfWeek ||
+            (entry.dayOfWeek === classEntry.nextScheduledClass.dayOfWeek &&
+              entry.startTime < classEntry.nextScheduledClass.startTime)) {
             classEntry.nextScheduledClass = {
               dayOfWeek: entry.dayOfWeek,
               startTime: entry.startTime,
@@ -1338,12 +1377,12 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
   app.post("/api/exam-marks", requireAuth, async (req, res) => {
     try {
       const { marks } = batchExamMarksSchema.parse(req.body);
-      
+
       const marksWithEntry = marks.map(mark => ({
         ...mark,
         enteredBy: req.session.userId,
       }));
-      
+
       const created = await storage.createExamMarks(marksWithEntry);
       res.status(201).json(created);
     } catch (error) {
@@ -1458,28 +1497,28 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
   app.post("/api/library/issue", requireAuth, async (req, res) => {
     try {
       const validatedData = insertLibraryIssueSchema.parse(req.body);
-      
+
       const book = await storage.getLibraryBook(validatedData.bookId);
       if (!book) {
         return res.status(404).json({ message: "Book not found" });
       }
-      
+
       if ((book.availableQuantity || 0) <= 0) {
         return res.status(400).json({ message: "Book is not available for issue" });
       }
-      
+
       const issueWithIssuer = {
         ...validatedData,
         issuedBy: req.session.userId,
         status: 'issued' as const,
       };
-      
+
       const issue = await storage.createLibraryIssue(issueWithIssuer);
-      
+
       await storage.updateLibraryBook(book.id, {
         availableQuantity: (book.availableQuantity || 1) - 1
       });
-      
+
       res.status(201).json(issue);
     } catch (error) {
       if (error instanceof z.ZodError) {
@@ -1495,15 +1534,15 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
       if (!issue) {
         return res.status(404).json({ message: "Issue record not found" });
       }
-      
+
       if (issue.status === 'returned') {
         return res.status(400).json({ message: "Book already returned" });
       }
-      
+
       const today = new Date().toISOString().split('T')[0];
       const dueDate = new Date(issue.dueDate);
       const returnDate = new Date(today);
-      
+
       let fineAmount = "0";
       if (returnDate > dueDate) {
         const diffTime = Math.abs(returnDate.getTime() - dueDate.getTime());
@@ -1511,20 +1550,20 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
         const finePerDay = parseFloat(req.body.finePerDay || "2");
         fineAmount = (diffDays * finePerDay).toString();
       }
-      
+
       const updatedIssue = await storage.updateLibraryIssue(req.params.id, {
         returnDate: today,
         status: 'returned',
         fineAmount
       });
-      
+
       const book = await storage.getLibraryBook(issue.bookId);
       if (book) {
         await storage.updateLibraryBook(book.id, {
           availableQuantity: (book.availableQuantity || 0) + 1
         });
       }
-      
+
       res.json(updatedIssue);
     } catch (error) {
       res.status(500).json({ message: "Failed to return book" });
@@ -1913,7 +1952,7 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
   app.post("/api/transport/assign", requireAuth, async (req, res) => {
     try {
       const { studentId, routeId } = assignTransportSchema.parse(req.body);
-      
+
       const student = await storage.getStudent(studentId);
       if (!student) {
         return res.status(404).json({ message: "Student not found" });
@@ -2143,17 +2182,17 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
   app.post("/api/certificates/generate", requireAuth, async (req, res) => {
     try {
       const validatedData = generateCertificateSchema.parse(req.body);
-      
+
       const student = await storage.getStudent(validatedData.studentId);
       if (!student) {
         return res.status(404).json({ message: "Student not found" });
       }
-      
+
       const studentClass = student.classId ? await storage.getClass(student.classId) : null;
       const section = student.sectionId ? await storage.getSection(student.sectionId) : null;
-      
+
       const certificateNo = await storage.getNextCertificateNumber(validatedData.certificateType);
-      
+
       const content = {
         studentName: `${student.firstName} ${student.lastName}`,
         admissionNo: student.admissionNo,
@@ -2175,7 +2214,7 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
         religion: student.religion || '',
         category: student.category || '',
       };
-      
+
       const certificate = await storage.createCertificate({
         studentId: validatedData.studentId,
         certificateType: validatedData.certificateType,
@@ -2184,7 +2223,7 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
         content,
         generatedBy: req.session.userId,
       });
-      
+
       res.status(201).json(certificate);
     } catch (error) {
       if (error instanceof z.ZodError) {
@@ -2273,7 +2312,7 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
       const exams = await storage.getExams();
       const subjects = await storage.getSubjects();
       const classes = await storage.getClasses();
-      
+
       const studentClass = classes.find(c => c.id === student.classId);
       const today = new Date().toISOString().split('T')[0];
 
@@ -2410,13 +2449,13 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
       const childrenWithDetails = children.map(child => {
         const classData = allClasses.find(c => c.id === child.classId);
         const sectionData = allSections.find(s => s.id === child.sectionId);
-        
+
         const childAttendance = allAttendance.filter(a => a.studentId === child.id);
         const presentCount = childAttendance.filter(a => a.status === 'present' || a.status === 'late').length;
-        const attendancePercentage = childAttendance.length > 0 
-          ? Math.round((presentCount / childAttendance.length) * 100) 
+        const attendancePercentage = childAttendance.length > 0
+          ? Math.round((presentCount / childAttendance.length) * 100)
           : 0;
-        
+
         const childAllotments = allFeeAllotments.filter(a => a.studentId === child.id);
         const childTransactions = allFeeTransactions.filter(t => t.studentId === child.id);
         const totalFees = childAllotments.reduce((sum, a) => sum + parseFloat(a.netAmount || '0'), 0);
@@ -2456,8 +2495,8 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
 
       const { startDate, endDate } = req.query;
       const attendance = await storage.getStudentAttendanceHistory(
-        child.id, 
-        startDate as string | undefined, 
+        child.id,
+        startDate as string | undefined,
         endDate as string | undefined
       );
 
@@ -2613,7 +2652,7 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
         const childAllotments = allAllotments.filter(a => a.studentId === child.id);
         const childTransactions = transactions.filter(t => t.studentId === child.id);
         const classData = allClasses.find(c => c.id === child.classId);
-        
+
         const totalFees = childAllotments.reduce((sum, a) => sum + parseFloat(a.netAmount || '0'), 0);
         const paidAmount = childTransactions.reduce((sum, t) => sum + parseFloat(t.amountPaid || '0'), 0);
         const pendingAmount = Math.max(0, totalFees - paidAmount);
@@ -2633,7 +2672,7 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
       const totalPaid = transactions.reduce((sum, t) => sum + parseFloat(t.amountPaid || '0'), 0);
 
       res.json({
-        transactions: transactionsWithDetails.sort((a, b) => 
+        transactions: transactionsWithDetails.sort((a, b) =>
           new Date(b.paymentDate || 0).getTime() - new Date(a.paymentDate || 0).getTime()
         ),
         childrenSummary,
@@ -2674,10 +2713,10 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
       const feeTypes = await storage.getFeeTypes();
 
       let students = allStudents.filter(s => s.isActive);
-      
+
       if (search && typeof search === 'string') {
         const searchLower = search.toLowerCase();
-        students = students.filter(s => 
+        students = students.filter(s =>
           s.firstName?.toLowerCase().includes(searchLower) ||
           s.lastName?.toLowerCase().includes(searchLower) ||
           s.admissionNo?.toLowerCase().includes(searchLower)
@@ -2687,11 +2726,11 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
       const studentsWithDues = students.map(student => {
         const studentAllotments = feeAllotments.filter(a => a.studentId === student.id);
         const studentTransactions = feeTransactions.filter(t => t.studentId === student.id);
-        
+
         const totalFees = studentAllotments.reduce((sum, a) => sum + parseFloat(a.netAmount || '0'), 0);
         const paidAmount = studentTransactions.reduce((sum, t) => sum + parseFloat(t.amountPaid || '0'), 0);
         const pendingAmount = Math.max(0, totalFees - paidAmount);
-        
+
         const classData = allClasses.find(c => c.id === student.classId);
         const sectionData = allSections.find(s => s.id === student.sectionId);
 
@@ -2724,7 +2763,7 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
       }
 
       const { studentId, amount, paymentMode, referenceNumber, remarks } = req.body;
-      
+
       if (!studentId || !amount || parseFloat(amount) <= 0) {
         return res.status(400).json({ message: "Invalid payment data" });
       }
@@ -2744,10 +2783,10 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
         remarks: remarks || null,
       });
 
-      res.status(201).json({ 
+      res.status(201).json({
         transaction,
         receiptNo,
-        message: "Payment collected successfully" 
+        message: "Payment collected successfully"
       });
     } catch (error) {
       console.error("Collect fee error:", error);
@@ -2770,12 +2809,12 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
 
       let filteredTransactions = feeTransactions;
       if (dateFrom && typeof dateFrom === 'string') {
-        filteredTransactions = filteredTransactions.filter(t => 
+        filteredTransactions = filteredTransactions.filter(t =>
           t.paymentDate && t.paymentDate >= dateFrom
         );
       }
       if (dateTo && typeof dateTo === 'string') {
-        filteredTransactions = filteredTransactions.filter(t => 
+        filteredTransactions = filteredTransactions.filter(t =>
           t.paymentDate && t.paymentDate <= dateTo
         );
       }
@@ -2859,7 +2898,7 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
       }
 
       const { description, amount, incomeDate, category, remarks } = req.body;
-      
+
       if (!description || !amount || parseFloat(amount) <= 0) {
         return res.status(400).json({ message: "Invalid income data" });
       }
@@ -2944,7 +2983,7 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
 
       if (search && typeof search === 'string') {
         const searchLower = search.toLowerCase();
-        transactions = transactions.filter(t => 
+        transactions = transactions.filter(t =>
           t.receiptNo?.toLowerCase().includes(searchLower) ||
           t.studentName?.toLowerCase().includes(searchLower) ||
           t.admissionNo?.toLowerCase().includes(searchLower)
@@ -2987,7 +3026,7 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
       const pendingFees = Math.max(0, totalFeesDue - totalFeesCollected);
 
       const monthlyData: Record<string, { feeCollection: number; income: number }> = {};
-      
+
       feeTransactions.forEach(t => {
         if (t.paymentDate) {
           const month = t.paymentDate.substring(0, 7);
@@ -3053,18 +3092,18 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
     try {
       const { category, availability, author } = req.query;
       let books = await storage.getLibraryBooks(category as string | undefined);
-      
+
       if (availability === 'available') {
         books = books.filter(b => (b.availableQuantity || 0) > 0);
       } else if (availability === 'unavailable') {
         books = books.filter(b => (b.availableQuantity || 0) === 0);
       }
-      
+
       if (author) {
         const authorLower = (author as string).toLowerCase();
         books = books.filter(b => b.author?.toLowerCase().includes(authorLower));
       }
-      
+
       res.json(books);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch books" });
@@ -3123,7 +3162,7 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
       const students = await storage.getStudents();
       const teachers = await storage.getTeachers();
       const issues = await storage.getLibraryIssues();
-      
+
       const memberList = [
         ...students.map(s => ({
           id: s.id,
@@ -3146,7 +3185,7 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
           totalBorrowed: issues.filter(i => i.memberId === t.id).length,
         })),
       ];
-      
+
       res.json(memberList);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch library members" });
@@ -3157,12 +3196,12 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
     try {
       const issues = await storage.getLibraryIssuesByMember(req.params.id);
       const books = await storage.getLibraryBooks();
-      
+
       const history = issues.map(issue => ({
         ...issue,
         bookTitle: books.find(b => b.id === issue.bookId)?.title || 'Unknown',
       }));
-      
+
       res.json(history);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch member history" });
@@ -3172,28 +3211,28 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
   app.post("/api/librarian/issue", requireLibrarian, async (req, res) => {
     try {
       const validatedData = insertLibraryIssueSchema.parse(req.body);
-      
+
       const book = await storage.getLibraryBook(validatedData.bookId);
       if (!book) {
         return res.status(404).json({ message: "Book not found" });
       }
-      
+
       if ((book.availableQuantity || 0) <= 0) {
         return res.status(400).json({ message: "Book is not available for issue" });
       }
-      
+
       const issueWithIssuer = {
         ...validatedData,
         issuedBy: req.session.userId,
         status: 'issued' as const,
       };
-      
+
       const issue = await storage.createLibraryIssue(issueWithIssuer);
-      
+
       await storage.updateLibraryBook(book.id, {
         availableQuantity: (book.availableQuantity || 1) - 1
       });
-      
+
       res.status(201).json(issue);
     } catch (error) {
       if (error instanceof z.ZodError) {
@@ -3209,15 +3248,15 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
       if (!issue) {
         return res.status(404).json({ message: "Issue record not found" });
       }
-      
+
       if (issue.status === 'returned') {
         return res.status(400).json({ message: "Book already returned" });
       }
-      
+
       const today = new Date().toISOString().split('T')[0];
       const dueDate = new Date(issue.dueDate);
       const returnDate = new Date(today);
-      
+
       let fineAmount = "0";
       if (returnDate > dueDate) {
         const diffTime = Math.abs(returnDate.getTime() - dueDate.getTime());
@@ -3225,20 +3264,20 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
         const finePerDay = 2;
         fineAmount = (diffDays * finePerDay).toString();
       }
-      
+
       const updatedIssue = await storage.updateLibraryIssue(req.params.id, {
         returnDate: today,
         status: 'returned',
         fineAmount
       });
-      
+
       const book = await storage.getLibraryBook(issue.bookId);
       if (book) {
         await storage.updateLibraryBook(book.id, {
           availableQuantity: (book.availableQuantity || 0) + 1
         });
       }
-      
+
       res.json({ ...updatedIssue, calculatedFine: parseFloat(fineAmount) });
     } catch (error) {
       res.status(500).json({ message: "Failed to return book" });
@@ -3252,13 +3291,13 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
       const books = await storage.getLibraryBooks();
       const students = await storage.getStudents();
       const teachers = await storage.getTeachers();
-      
+
       const enrichedIssues = issues.map(issue => {
         const book = books.find(b => b.id === issue.bookId);
         const student = students.find(s => s.id === issue.memberId);
         const teacher = teachers.find(t => t.id === issue.memberId);
         const member = student || teacher;
-        
+
         return {
           ...issue,
           bookTitle: book?.title || 'Unknown',
@@ -3267,7 +3306,7 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
           memberType: student ? 'student' : 'teacher',
         };
       });
-      
+
       res.json(enrichedIssues);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch issued books" });
@@ -3280,21 +3319,21 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
       const issues = await storage.getLibraryIssues();
       const students = await storage.getStudents();
       const teachers = await storage.getTeachers();
-      
+
       const totalBooks = books.reduce((sum, b) => sum + (b.quantity || 0), 0);
       const availableBooks = books.reduce((sum, b) => sum + (b.availableQuantity || 0), 0);
       const issuedBooks = totalBooks - availableBooks;
       const uniqueTitles = books.length;
-      
+
       const issuedIssues = issues.filter(i => i.status === 'issued');
       const today = new Date();
       const overdueIssues = issuedIssues.filter(i => new Date(i.dueDate) < today);
-      
+
       const bookIssueCount: Record<string, number> = {};
       issues.forEach(i => {
         bookIssueCount[i.bookId] = (bookIssueCount[i.bookId] || 0) + 1;
       });
-      
+
       const popularBooks = Object.entries(bookIssueCount)
         .sort((a, b) => b[1] - a[1])
         .slice(0, 10)
@@ -3307,12 +3346,12 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
             issueCount: count,
           };
         });
-      
+
       const memberIssueCount: Record<string, number> = {};
       issues.forEach(i => {
         memberIssueCount[i.memberId] = (memberIssueCount[i.memberId] || 0) + 1;
       });
-      
+
       const activeMembers = Object.entries(memberIssueCount)
         .sort((a, b) => b[1] - a[1])
         .slice(0, 10)
@@ -3327,7 +3366,7 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
             borrowCount: count,
           };
         });
-      
+
       const categoryStats: Record<string, { count: number; available: number }> = {};
       books.forEach(b => {
         const cat = b.category || 'Uncategorized';
@@ -3335,13 +3374,13 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
         categoryStats[cat].count += b.quantity || 0;
         categoryStats[cat].available += b.availableQuantity || 0;
       });
-      
+
       const collectionByCategory = Object.entries(categoryStats).map(([category, stats]) => ({
         category,
         count: stats.count,
         available: stats.available,
       }));
-      
+
       const overdueList = overdueIssues.map(issue => {
         const book = books.find(b => b.id === issue.bookId);
         const student = students.find(s => s.id === issue.memberId);
@@ -3349,7 +3388,7 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
         const member = student || teacher;
         const daysOverdue = Math.ceil((today.getTime() - new Date(issue.dueDate).getTime()) / (1000 * 60 * 60 * 24));
         const fine = daysOverdue * 2;
-        
+
         return {
           id: issue.id,
           bookTitle: book?.title || 'Unknown',
@@ -3360,7 +3399,7 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
           fine,
         };
       }).sort((a, b) => b.daysOverdue - a.daysOverdue);
-      
+
       res.json({
         summary: {
           totalBooks,
@@ -3555,25 +3594,25 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
     try {
       const { studentId, examId, classId, sectionId, bulkGenerate } = req.body;
       const userId = req.session.userId;
-      
+
       if (bulkGenerate) {
         const students = await storage.getStudents();
-        const filteredStudents = students.filter(s => 
+        const filteredStudents = students.filter(s =>
           s.classId === classId && (!sectionId || s.sectionId === sectionId)
         );
-        
+
         const generatedCards = [];
         for (const student of filteredStudents) {
           const existing = await storage.getReportCardByStudentExam(student.id, examId);
           if (existing) continue;
-          
+
           const examMarks = await storage.getExamMarks(examId, classId);
           const studentMarks = examMarks.filter(m => m.studentId === student.id);
-          
+
           let totalObtained = 0;
           let totalMax = 0;
           const subjectWiseMarks: any[] = [];
-          
+
           const allSubjects = await storage.getSubjects();
           for (const mark of studentMarks) {
             const subject = allSubjects.find(s => s.id === mark.subjectId);
@@ -3587,7 +3626,7 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
               grade: mark.grade,
             });
           }
-          
+
           const percentage = totalMax > 0 ? (totalObtained / totalMax) * 100 : 0;
           let grade = 'F';
           if (percentage >= 90) grade = 'A+';
@@ -3596,7 +3635,7 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
           else if (percentage >= 60) grade = 'B';
           else if (percentage >= 50) grade = 'C';
           else if (percentage >= 40) grade = 'D';
-          
+
           const reportCard = await storage.createReportCard({
             studentId: student.id,
             examId,
@@ -3609,24 +3648,24 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
             subjectWiseMarks,
             generatedBy: userId,
           });
-          
+
           generatedCards.push(reportCard);
         }
-        
+
         res.status(201).json({ message: `Generated ${generatedCards.length} report cards`, reportCards: generatedCards });
       } else {
         const existing = await storage.getReportCardByStudentExam(studentId, examId);
         if (existing) {
           return res.status(400).json({ message: "Report card already exists for this student and exam" });
         }
-        
+
         const examMarks = await storage.getExamMarks(examId, classId);
         const studentMarks = examMarks.filter(m => m.studentId === studentId);
-        
+
         let totalObtained = 0;
         let totalMax = 0;
         const subjectWiseMarks: any[] = [];
-        
+
         const allSubjects = await storage.getSubjects();
         for (const mark of studentMarks) {
           const subject = allSubjects.find(s => s.id === mark.subjectId);
@@ -3640,7 +3679,7 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
             grade: mark.grade,
           });
         }
-        
+
         const percentage = totalMax > 0 ? (totalObtained / totalMax) * 100 : 0;
         let grade = 'F';
         if (percentage >= 90) grade = 'A+';
@@ -3649,9 +3688,9 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
         else if (percentage >= 60) grade = 'B';
         else if (percentage >= 50) grade = 'C';
         else if (percentage >= 40) grade = 'D';
-        
+
         const student = await storage.getStudent(studentId);
-        
+
         const reportCard = await storage.createReportCard({
           studentId,
           examId,
@@ -3664,7 +3703,7 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
           subjectWiseMarks,
           generatedBy: userId,
         });
-        
+
         res.status(201).json(reportCard);
       }
     } catch (error) {
@@ -3698,21 +3737,21 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
       const subjects = await storage.getSubjects();
       const feeTransactions = await storage.getFeeTransactions();
       const feeAllotments = await storage.getFeeAllotments();
-      
+
       const totalStudents = students.length;
       const activeStudents = students.filter(s => s.isActive).length;
-      
+
       const feeCollected = feeTransactions.reduce((sum, t) => sum + (parseFloat(t.amountPaid) || 0), 0);
       const totalFeesDue = feeAllotments.reduce((sum, f) => sum + (parseFloat(f.totalAmount) || 0), 0);
       const feePending = totalFeesDue - feeCollected;
-      
+
       const today = new Date().toISOString().split('T')[0];
       const attendance = await storage.getAttendance(undefined, undefined, today);
       const presentCount = attendance.filter(a => a.status === 'present').length;
-      const attendancePercentage = totalStudents > 0 
-        ? Math.round((presentCount / totalStudents) * 100 * 10) / 10 
+      const attendancePercentage = totalStudents > 0
+        ? Math.round((presentCount / totalStudents) * 100 * 10) / 10
         : 0;
-      
+
       res.json({
         totalStudents,
         activeStudents,
@@ -3729,6 +3768,624 @@ Always be helpful, concise, and use Indian English conventions. Format amounts i
       res.status(500).json({ message: "Failed to fetch dashboard data" });
     }
   });
+  // ==================== EXPENSES ====================
+  app.get("/api/expenses", requireAuth, async (req, res) => {
+    try {
+      const { category, dateFrom, dateTo } = req.query;
+      const expenses = await storage.getExpenses(
+        category as string | undefined,
+        dateFrom as string | undefined,
+        dateTo as string | undefined
+      );
+      res.json(expenses);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch expenses" });
+    }
+  });
+
+  app.post("/api/expenses", requireAuth, async (req, res) => {
+    try {
+      const expense = await storage.createExpense(req.body);
+      res.status(201).json(expense);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to create expense" });
+    }
+  });
+
+  // ==================== STUDENT PROMOTION ====================
+  app.get("/api/promotion/eligible", requireAuth, async (req, res) => {
+    try {
+      const { classId } = req.query;
+
+      // Get all students from the specified class
+      const allStudents = await storage.getStudents();
+      const classStudents = classId
+        ? allStudents.filter(s => s.classId === classId)
+        : allStudents;
+
+      // Get attendance data to determine eligibility
+      const studentEligibility = await Promise.all(
+        classStudents.map(async (student) => {
+          const attendanceRecords = await storage.getAttendance(student.id);
+          const totalDays = attendanceRecords.length;
+          const presentDays = attendanceRecords.filter(a => a.status === 'present' || a.status === 'late').length;
+          const attendancePercentage = totalDays > 0 ? (presentDays / totalDays) * 100 : 100;
+
+          // Students are eligible if attendance is >= 75%
+          const isEligible = attendancePercentage >= 75;
+          const reason = isEligible ? undefined : `Low attendance: ${attendancePercentage.toFixed(1)}%`;
+
+          return {
+            id: student.id,
+            admissionNo: student.admissionNo,
+            firstName: student.firstName,
+            lastName: student.lastName,
+            currentClass: student.classId,
+            currentSection: student.sectionId,
+            rollNumber: student.rollNumber,
+            isEligible,
+            reason,
+            attendancePercentage: attendancePercentage.toFixed(1),
+          };
+        })
+      );
+
+      res.json(studentEligibility);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch eligible students" });
+    }
+  });
+
+  app.post("/api/promotion/promote", requireAuth, async (req, res) => {
+    try {
+      const { studentIds, toClassId } = req.body;
+
+      // Update each student's class
+      let promoted = 0;
+      for (const studentId of studentIds) {
+        const updated = await storage.updateStudent(studentId, { classId: toClassId });
+        if (updated) promoted++;
+      }
+
+      res.json({ promoted, message: `${promoted} students promoted successfully` });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to promote students" });
+    }
+  });
+
+  // ==================== ANALYTICS ====================
+  app.get("/api/analytics/dashboard", requireAuth, async (req, res) => {
+    try {
+      const timeRange = req.query.timeRange as string | undefined;
+      const data = await storage.getAnalyticsDashboard(timeRange);
+
+      // Transform to expected frontend format
+      const analytics = {
+        overview: {
+          totalStudents: data.stats.totalStudents,
+          averageAttendance: data.stats.avgAttendance,
+          totalRevenue: data.stats.totalRevenue,
+          activeTeachers: data.stats.totalTeachers,
+        },
+        attendanceTrend: data.attendanceTrend.map(a => ({
+          month: new Date(a.date).toLocaleDateString('en-US', { month: 'short' }),
+          percentage: a.attendance,
+        })),
+        performanceByClass: data.performanceByClass.map(p => ({
+          class: p.class,
+          average: p.avgScore,
+        })),
+        feeCollection: data.feeCollection.map(f => ({
+          name: f.status,
+          value: f.amount,
+        })),
+        enrollmentTrend: data.enrollmentTrend.map(e => ({
+          month: e.month,
+          students: e.students,
+        })),
+      };
+      res.json(analytics);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch analytics" });
+    }
+  });
+
+  // ==================== STUDY MATERIALS ====================
+  app.get("/api/study-materials", requireAuth, async (req, res) => {
+    try {
+      const { classId, subjectId, type } = req.query;
+      const materials = await storage.getStudyMaterials(
+        classId as string | undefined,
+        subjectId as string | undefined,
+        type as string | undefined
+      );
+
+      // Enrich with class/subject names
+      const allClasses = await storage.getClasses();
+      const allSubjects = await storage.getSubjects();
+
+      const enrichedMaterials = materials.map(m => {
+        const cls = allClasses.find(c => c.id === m.classId);
+        const sub = allSubjects.find(s => s.id === m.subjectId);
+        return {
+          ...m,
+          className: cls?.name || 'All Classes',
+          subjectName: sub?.name || 'General',
+        };
+      });
+
+      res.json(enrichedMaterials);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch study materials" });
+    }
+  });
+
+  app.post("/api/study-materials", requireAuth, upload.single('file'), async (req, res) => {
+    try {
+      const { title, description, classId, subjectId, type } = req.body;
+      const file = (req as any).file;
+
+      const materialData = {
+        title,
+        description,
+        type: type || (file ? path.extname(file.originalname).slice(1) : 'document'),
+        classId: classId || null,
+        subjectId: subjectId || null,
+        fileUrl: file ? `/uploads/materials/${file.filename}` : '',
+        fileSize: file ? file.size : 0,
+        uploadedBy: req.session.userId!,
+      };
+
+      const material = await storage.createStudyMaterial(materialData);
+      res.status(201).json(material);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to upload study material" });
+    }
+  });
+
+  app.get("/api/study-materials/:id/download", requireAuth, async (req, res) => {
+    try {
+      const material = await storage.incrementDownloads(req.params.id);
+      if (!material) {
+        return res.status(404).json({ message: "Material not found" });
+      }
+      res.json({ fileUrl: material.fileUrl, downloads: material.downloads });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to track download" });
+    }
+  });
+
+  app.delete("/api/study-materials/:id", requireAuth, async (req, res) => {
+    try {
+      const deleted = await storage.deleteStudyMaterial(req.params.id);
+      if (!deleted) {
+        return res.status(404).json({ message: "Material not found" });
+      }
+      res.json({ message: "Material deleted successfully" });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to delete study material" });
+    }
+  });
+
+  // ==================== MESSAGING ====================
+  app.get("/api/messages/conversations", requireAuth, async (req, res) => {
+    try {
+      const userId = req.session.userId!;
+
+      // Get all sent and received messages for this user
+      const sentMessages = await storage.getMessages(userId, 'sent');
+      const inboxMessages = await storage.getMessages(userId, 'inbox');
+
+      // Group by conversation partners
+      const conversationMap = new Map();
+
+      [...sentMessages, ...inboxMessages].forEach(msg => {
+        const partnerId = msg.senderId === userId ? msg.recipientId : msg.senderId;
+        if (!conversationMap.has(partnerId) || new Date(msg.createdAt!) > new Date(conversationMap.get(partnerId).lastMessageTime)) {
+          conversationMap.set(partnerId, {
+            userId: partnerId,
+            lastMessage: msg.subject || msg.message.substring(0, 50),
+            lastMessageTime: msg.createdAt,
+            unreadCount: msg.senderId !== userId && !msg.isRead ? 1 : 0,
+          });
+        }
+      });
+
+      // Fetch user details for each conversation
+      const conversations = await Promise.all(
+        Array.from(conversationMap.entries()).map(async ([partnerId, conv]) => {
+          const user = await storage.getUser(partnerId);
+          return {
+            ...conv,
+            userName: user ? `${user.firstName} ${user.lastName}` : 'Unknown User',
+            userRole: user?.role || 'user',
+          };
+        })
+      );
+
+      res.json(conversations);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch conversations" });
+    }
+  });
+
+  app.get("/api/messages/:userId", requireAuth, async (req, res) => {
+    try {
+      const currentUserId = req.session.userId!;
+      const otherUserId = req.params.userId;
+
+      // Get messages between these two users
+      const sent = await storage.getMessages(currentUserId, 'sent');
+      const inbox = await storage.getMessages(currentUserId, 'inbox');
+
+      const messages = [...sent, ...inbox]
+        .filter(msg =>
+          (msg.senderId === currentUserId && msg.recipientId === otherUserId) ||
+          (msg.senderId === otherUserId && msg.recipientId === currentUserId)
+        )
+        .sort((a, b) => new Date(a.createdAt!).getTime() - new Date(b.createdAt!).getTime())
+        .map(msg => ({
+          id: msg.id,
+          senderId: msg.senderId,
+          senderName: msg.senderId === currentUserId ? 'You' : 'User',
+          content: msg.message,
+          timestamp: msg.createdAt,
+          isRead: msg.isRead || false,
+        }));
+
+      res.json(messages);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch messages" });
+    }
+  });
+
+  app.post("/api/messages/send", requireAuth, async (req, res) => {
+    try {
+      const { recipientId, content } = req.body;
+      const message = await storage.createMessage({
+        senderId: req.session.userId!,
+        recipientId,
+        subject: '',
+        message: content,
+        isRead: false,
+      });
+
+      res.status(201).json({
+        id: message.id,
+        senderId: message.senderId,
+        senderName: 'You',
+        content: message.message,
+        timestamp: message.createdAt,
+        isRead: false,
+      });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to send message" });
+    }
+  });
+
+  // ==================== USERS (for messaging) ====================
+  app.get("/api/users", requireAuth, async (req, res) => {
+    try {
+      const users = await storage.getUsers();
+      const usersWithoutPasswords = users.map(({ password, ...user }) => user);
+      res.json(usersWithoutPasswords);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch users" });
+    }
+  });
+
+  // ==================== STAFF MANAGEMENT ====================
+  app.get("/api/staff", requireAuth, async (req, res) => {
+    try {
+      // Get all users who are staff (teachers, librarians, accountants, etc.)
+      const allUsers = await storage.getUsers();
+      const staffRoles = ['teacher', 'librarian', 'accountant', 'admin'];
+      const staff = allUsers
+        .filter(u => staffRoles.includes(u.role))
+        .map(u => ({
+          id: u.id,
+          firstName: u.firstName,
+          lastName: u.lastName,
+          email: u.email,
+          phone: u.phone || '',
+          role: u.role.charAt(0).toUpperCase() + u.role.slice(1),
+          department: u.role === 'teacher' ? 'Academic' : u.role === 'librarian' ? 'Library' : 'Administration',
+          joiningDate: u.createdAt,
+          status: u.isActive ? 'active' : 'inactive',
+        }));
+      res.json(staff);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch staff" });
+    }
+  });
+
+  app.post("/api/staff", requireAuth, async (req, res) => {
+    try {
+      const { firstName, lastName, email, phone, role, department, password } = req.body;
+      const newUser = await storage.createUser({
+        username: email.split('@')[0],
+        email,
+        password: password || 'password123',
+        role: role.toLowerCase() as any,
+        firstName,
+        lastName,
+        phone,
+        isActive: true,
+      });
+
+      res.status(201).json({
+        id: newUser.id,
+        firstName: newUser.firstName,
+        lastName: newUser.lastName,
+        email: newUser.email,
+        phone: newUser.phone || '',
+        role: role,
+        department,
+        joiningDate: newUser.createdAt,
+        status: 'active',
+      });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to add staff member" });
+    }
+  });
+
+  app.get("/api/staff/leaves", requireAuth, async (req, res) => {
+    try {
+      const { staffId, status } = req.query;
+      const leaves = await storage.getStaffLeaves(
+        staffId as string | undefined,
+        status as string | undefined
+      );
+
+      // Enrich with staff names
+      const enrichedLeaves = await Promise.all(
+        leaves.map(async (leave) => {
+          const staff = await storage.getUser(leave.staffId);
+          return {
+            ...leave,
+            staffName: staff ? `${staff.firstName} ${staff.lastName}` : 'Unknown Staff',
+          };
+        })
+      );
+
+      res.json(enrichedLeaves);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch leave requests" });
+    }
+  });
+
+  app.post("/api/staff/leaves", requireAuth, async (req, res) => {
+    try {
+      const { leaveType, fromDate, toDate, reason } = req.body;
+      const days = Math.ceil((new Date(toDate).getTime() - new Date(fromDate).getTime()) / (1000 * 60 * 60 * 24)) + 1;
+
+      const leave = await storage.createStaffLeave({
+        staffId: req.session.userId!,
+        leaveType,
+        fromDate,
+        toDate,
+        days,
+        reason,
+        status: 'pending',
+      });
+
+      const staff = await storage.getUser(leave.staffId);
+      res.status(201).json({
+        ...leave,
+        staffName: staff ? `${staff.firstName} ${staff.lastName}` : 'Current User',
+      });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to apply for leave" });
+    }
+  });
+
+  app.patch("/api/staff/leaves/:id", requireAuth, async (req, res) => {
+    try {
+      const { status, rejectionReason } = req.body;
+      const leave = await storage.updateStaffLeave(req.params.id, {
+        status,
+        rejectionReason,
+        approvedBy: req.session.userId,
+        approvalDate: new Date(),
+      } as any);
+
+      if (!leave) {
+        return res.status(404).json({ message: "Leave request not found" });
+      }
+
+      res.json({ ...leave, message: `Leave ${status} successfully` });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to update leave status" });
+    }
+  });
+
+  // ==================== SYSTEM SETTINGS ====================
+  app.get("/api/settings", requireAuth, async (req, res) => {
+    try {
+      const { category } = req.query;
+      const settings = await storage.getSystemSettings(category as string | undefined);
+
+      // Group settings by category for easier frontend use
+      const grouped = settings.reduce((acc, setting) => {
+        if (!acc[setting.category]) acc[setting.category] = {};
+        acc[setting.category][setting.key] = setting.isEncrypted ? '********' : (setting.value || setting.valueJson);
+        return acc;
+      }, {} as Record<string, Record<string, any>>);
+
+      res.json(grouped);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch settings" });
+    }
+  });
+
+  app.post("/api/settings", requireAuth, async (req, res) => {
+    try {
+      const { category, key, value, isEncrypted } = req.body;
+      const setting = await storage.setSystemSetting({
+        category,
+        key,
+        value: typeof value === 'string' ? value : null,
+        valueJson: typeof value === 'object' ? value : null,
+        isEncrypted: isEncrypted || false,
+        updatedBy: req.session.userId,
+      });
+      res.json(setting);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to save setting" });
+    }
+  });
+
+  app.post("/api/settings/batch", requireAuth, async (req, res) => {
+    try {
+      const { settings } = req.body; // Array of { category, key, value }
+      const savedSettings = [];
+
+      for (const setting of settings) {
+        const saved = await storage.setSystemSetting({
+          category: setting.category,
+          key: setting.key,
+          value: typeof setting.value === 'string' ? setting.value : null,
+          valueJson: typeof setting.value === 'object' ? setting.value : null,
+          isEncrypted: setting.isEncrypted || false,
+          updatedBy: req.session.userId,
+        });
+        savedSettings.push(saved);
+      }
+
+      res.json({ message: "Settings saved successfully", count: savedSettings.length });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to save settings" });
+    }
+  });
+
+  // ==================== NOTIFICATIONS ====================
+  app.get("/api/notifications", requireAuth, async (req, res) => {
+    try {
+      const userId = req.session.userId!;
+      const notifications = await storage.getNotifications(userId);
+      const unreadCount = await storage.getUnreadNotificationCount(userId);
+      res.json({ notifications, unreadCount });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch notifications" });
+    }
+  });
+
+  app.post("/api/notifications", requireAuth, async (req, res) => {
+    try {
+      const { userId, title, message, type, link } = req.body;
+      const notification = await storage.createNotification({
+        userId,
+        title,
+        message,
+        type: type || 'info',
+        link,
+      });
+      res.status(201).json(notification);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to create notification" });
+    }
+  });
+
+  app.patch("/api/notifications/:id/read", requireAuth, async (req, res) => {
+    try {
+      const notification = await storage.markNotificationRead(req.params.id);
+      if (!notification) {
+        return res.status(404).json({ message: "Notification not found" });
+      }
+      res.json(notification);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to mark notification as read" });
+    }
+  });
+
+  app.patch("/api/notifications/read-all", requireAuth, async (req, res) => {
+    try {
+      await storage.markAllNotificationsRead(req.session.userId!);
+      res.json({ message: "All notifications marked as read" });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to mark notifications as read" });
+    }
+  });
+
+  app.delete("/api/notifications/:id", requireAuth, async (req, res) => {
+    try {
+      const deleted = await storage.deleteNotification(req.params.id);
+      if (!deleted) {
+        return res.status(404).json({ message: "Notification not found" });
+      }
+      res.json({ message: "Notification deleted successfully" });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to delete notification" });
+    }
+  });
+
+  // ==================== STAFF ATTENDANCE ====================
+  app.get("/api/staff/attendance", requireAuth, async (req, res) => {
+    try {
+      const { staffId, date } = req.query;
+      const attendanceRecords = await storage.getStaffAttendance(
+        staffId as string | undefined,
+        date as string | undefined
+      );
+
+      // Enrich with staff names
+      const enrichedRecords = await Promise.all(
+        attendanceRecords.map(async (record) => {
+          const staff = await storage.getUser(record.staffId);
+          return {
+            ...record,
+            staffName: staff ? `${staff.firstName} ${staff.lastName}` : 'Unknown Staff',
+            staffEmail: staff?.email || '',
+          };
+        })
+      );
+
+      res.json(enrichedRecords);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch staff attendance" });
+    }
+  });
+
+  app.post("/api/staff/attendance", requireAuth, async (req, res) => {
+    try {
+      const { staffId, date, status, checkInTime, checkOutTime, remarks } = req.body;
+      const attendance = await storage.markStaffAttendance({
+        staffId,
+        date,
+        status: status || 'present',
+        checkInTime,
+        checkOutTime,
+        remarks,
+      });
+      res.status(201).json(attendance);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to mark staff attendance" });
+    }
+  });
+
+  app.post("/api/staff/attendance/bulk", requireAuth, async (req, res) => {
+    try {
+      const { date, records } = req.body; // records: Array of { staffId, status }
+      const savedRecords = [];
+
+      for (const record of records) {
+        const saved = await storage.markStaffAttendance({
+          staffId: record.staffId,
+          date,
+          status: record.status || 'present',
+          checkInTime: record.checkInTime,
+          checkOutTime: record.checkOutTime,
+          remarks: record.remarks,
+        });
+        savedRecords.push(saved);
+      }
+
+      res.json({ message: "Staff attendance recorded", count: savedRecords.length });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to record staff attendance" });
+    }
+  });
 
   return httpServer;
 }
+

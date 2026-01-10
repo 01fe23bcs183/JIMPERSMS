@@ -334,7 +334,7 @@ export const libraryBooks = pgTable("library_books", {
 // Library Members
 export const libraryMembers = pgTable("library_members", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-visibleId: text("library_id").notNull().unique(),
+  visibleId: text("library_id").notNull().unique(),
   userId: varchar("user_id").notNull().references(() => users.id),
   memberType: text("member_type").notNull(),
   maxBooks: integer("max_books").default(3),
@@ -492,12 +492,16 @@ export const studyMaterials = pgTable("study_materials", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   title: text("title").notNull(),
   description: text("description"),
+  type: text("type").notNull(), // pdf, video, image, document
   classId: varchar("class_id").references(() => classes.id),
   subjectId: varchar("subject_id").references(() => subjects.id),
   fileUrl: text("file_url").notNull(),
-  fileType: text("file_type"),
-  uploadedBy: varchar("uploaded_by").references(() => users.id),
+  fileSize: integer("file_size"), // in bytes
+  uploadedBy: varchar("uploaded_by").notNull().references(() => users.id),
+  downloads: integer("downloads").default(0),
+  isActive: boolean("is_active").default(true),
   createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
 });
 
 // Expenses
@@ -593,7 +597,24 @@ export const schoolSettings = pgTable("school_settings", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
-// Insert Schemas
+// Staff Leave Management
+export const staffLeaves = pgTable("staff_leaves", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  staffId: varchar("staff_id").notNull().references(() => users.id),
+  leaveType: text("leave_type").notNull(), // Sick Leave, Casual Leave, Earned Leave, Maternity Leave, Paternity Leave
+  fromDate: date("from_date").notNull(),
+  toDate: date("to_date").notNull(),
+  days: integer("days").notNull(),
+  reason: text("reason").notNull(),
+  status: text("status").notNull().default('pending'), // pending, approved, rejected
+  approvedBy: varchar("approved_by").references(() => users.id),
+  approvalDate: timestamp("approval_date"),
+  rejectionReason: text("rejection_reason"),
+  appliedDate: timestamp("applied_date").defaultNow(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+//Insert Schemas
 export const insertUserSchema = createInsertSchema(users).omit({ id: true, createdAt: true, lastLogin: true });
 export const insertStudentSchema = createInsertSchema(students).omit({ id: true, createdAt: true });
 export const insertClassSchema = createInsertSchema(classes).omit({ id: true, createdAt: true });
@@ -628,6 +649,8 @@ export const insertParentStudentSchema = createInsertSchema(parentStudents).omit
 export const insertIncomeSchema = createInsertSchema(income).omit({ id: true, createdAt: true });
 export const insertExpenseSchema = createInsertSchema(expenses).omit({ id: true, createdAt: true });
 export const insertReportCardSchema = createInsertSchema(reportCards).omit({ id: true, createdAt: true });
+export const insertStudyMaterialSchema = createInsertSchema(studyMaterials).omit({ id: true, createdAt: true, updatedAt: true });
+export const insertStaffLeaveSchema = createInsertSchema(staffLeaves).omit({ id: true, createdAt: true, appliedDate: true });
 
 // Types
 export type User = typeof users.$inferSelect;
@@ -672,10 +695,6 @@ export type Certificate = typeof certificates.$inferSelect;
 export type InsertCertificate = z.infer<typeof insertCertificateSchema>;
 export type AcademicSession = typeof academicSessions.$inferSelect;
 export type Timetable = typeof timetables.$inferSelect;
-export type FeeGroup = typeof feeGroups.$inferSelect;
-export type FeeMaster = typeof feeMasters.$inferSelect;
-export type FeeDiscount = typeof feeDiscounts.$inferSelect;
-export type FeeAllotment = typeof feeAllotments.$inferSelect;
 export type TransportVehicle = typeof transportVehicles.$inferSelect;
 export type InsertTransportVehicle = z.infer<typeof insertTransportVehicleSchema>;
 export type TransportRoute = typeof transportRoutes.$inferSelect;
@@ -693,7 +712,6 @@ export type InsertLibraryMember = z.infer<typeof insertLibraryMemberSchema>;
 export type LibraryIssue = typeof libraryIssues.$inferSelect;
 export type InsertLibraryIssue = z.infer<typeof insertLibraryIssueSchema>;
 export type HomeworkSubmission = typeof homeworkSubmissions.$inferSelect;
-export type StudyMaterial = typeof studyMaterials.$inferSelect;
 export type Expense = typeof expenses.$inferSelect;
 export type InsertExpense = z.infer<typeof insertExpenseSchema>;
 export type Income = typeof income.$inferSelect;
@@ -705,6 +723,10 @@ export type InsertTimetable = z.infer<typeof insertTimetableSchema>;
 export type ParentStudent = typeof parentStudents.$inferSelect;
 export type InsertParentStudent = z.infer<typeof insertParentStudentSchema>;
 export type InsertIncome = z.infer<typeof insertIncomeSchema>;
+export type StudyMaterial = typeof studyMaterials.$inferSelect;
+export type InsertStudyMaterial = z.infer<typeof insertStudyMaterialSchema>;
+export type StaffLeave = typeof staffLeaves.$inferSelect;
+export type InsertStaffLeave = z.infer<typeof insertStaffLeaveSchema>;
 
 // Additional schemas for forms
 export const loginSchema = z.object({
@@ -720,3 +742,52 @@ export const aiChatSchema = z.object({
 });
 
 export type AiChatInput = z.infer<typeof aiChatSchema>;
+
+// System Settings Table
+export const systemSettings = pgTable("system_settings", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  category: text("category").notNull(), // 'school', 'payment', 'email', 'sms', 'ai', 'notification', 'academic', 'fee', 'library'
+  key: text("key").notNull(),
+  value: text("value"),
+  valueJson: jsonb("value_json"), // For complex settings like provider configs
+  isEncrypted: boolean("is_encrypted").default(false),
+  updatedBy: varchar("updated_by").references(() => users.id),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const insertSystemSettingSchema = createInsertSchema(systemSettings).omit({ id: true, createdAt: true, updatedAt: true });
+export type SystemSetting = typeof systemSettings.$inferSelect;
+export type InsertSystemSetting = z.infer<typeof insertSystemSettingSchema>;
+
+// Notifications Table
+export const notifications = pgTable("notifications", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id),
+  title: text("title").notNull(),
+  message: text("message").notNull(),
+  type: text("type").default('info'), // 'info', 'success', 'warning', 'error'
+  link: text("link"),
+  isRead: boolean("is_read").default(false),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertNotificationSchema = createInsertSchema(notifications).omit({ id: true, createdAt: true });
+export type Notification = typeof notifications.$inferSelect;
+export type InsertNotification = z.infer<typeof insertNotificationSchema>;
+
+// Staff Attendance Table (for tracking staff attendance separately)
+export const staffAttendance = pgTable("staff_attendance", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  staffId: varchar("staff_id").notNull().references(() => users.id),
+  date: date("date").notNull(),
+  status: attendanceStatusEnum("status").notNull().default('present'),
+  checkInTime: text("check_in_time"),
+  checkOutTime: text("check_out_time"),
+  remarks: text("remarks"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertStaffAttendanceSchema = createInsertSchema(staffAttendance).omit({ id: true, createdAt: true });
+export type StaffAttendance = typeof staffAttendance.$inferSelect;
+export type InsertStaffAttendance = z.infer<typeof insertStaffAttendanceSchema>;
